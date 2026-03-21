@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.94"
+description = "A faster FastAPI drop-in replacement, fully implemented in Rust"
+repository = "https://github.com/AdonaiVera/fasterapi"
+readme = "README.md"
+keywords = ["web", "framework", "async", "api", "fastapi"]
+categories = ["web-programming::http-server", "asynchronous"]
 
 [lib]
 name = "_fasterapi"
@@ -11,11 +16,23 @@ crate-type = ["cdylib"]
 
 [lints.clippy]
 cargo = { level = "warn", priority = -2 }
-correctness = { level = "deny", priority = 0 }
+correctness = { level = "deny", priority = 1 }
 pedantic = { level = "warn", priority = -1 }
 perf = { level = "deny", priority = -1 }
 style = { level = "warn", priority = -1 }
 suspicious = { level = "deny", priority = -1 }
+# PyO3 patterns require many args, bools, complex types
+too_many_arguments = "allow"
+fn_params_excessive_bools = "allow"
+type_complexity = "allow"
+needless_pass_by_value = "allow"
+unnecessary_wraps = "allow"
+too_many_lines = "allow"
+upper_case_acronyms = "allow"
+unused_self = "allow"
+module_name_repetitions = "allow"
+collapsible_if = "allow"
+doc_markdown = "allow"
 
 [dependencies]
 pyo3 = { version = "0.28.2", features = ["extension-module", "experimental-async", "anyhow", "indexmap"] }

@@ -1,5 +1,509 @@
 use pyo3::prelude::*;
+use pyo3::types::PyNone;
 
-pub fn register(_m: &Bound<'_, PyModule>) -> PyResult<()> {
+// ---------------------------------------------------------------------------
+// ParamTypes — mirrors FastAPI's ParamTypes enum
+// ---------------------------------------------------------------------------
+
+#[pyclass(eq, eq_int, hash, frozen, from_py_object)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ParamTypes {
+    #[pyo3(name = "query")]
+    Query,
+    #[pyo3(name = "header")]
+    Header,
+    #[pyo3(name = "path")]
+    Path,
+    #[pyo3(name = "cookie")]
+    Cookie,
+}
+
+// ---------------------------------------------------------------------------
+// Param — base struct carrying FieldInfo-equivalent constraint fields
+// ---------------------------------------------------------------------------
+
+/// Base parameter descriptor. Subtypes (`Path`, `Query`, `Header`, `Cookie`)
+/// set `in_` to the appropriate variant and may add their own fields.
+#[pyclass(subclass)]
+#[derive(Debug)]
+pub struct Param {
+    #[pyo3(get)]
+    pub default: Py<PyAny>,
+    #[pyo3(get)]
+    pub alias: Option<String>,
+    #[pyo3(get)]
+    pub title: Option<String>,
+    #[pyo3(get)]
+    pub description: Option<String>,
+    #[pyo3(get)]
+    pub gt: Option<f64>,
+    #[pyo3(get)]
+    pub ge: Option<f64>,
+    #[pyo3(get)]
+    pub lt: Option<f64>,
+    #[pyo3(get)]
+    pub le: Option<f64>,
+    #[pyo3(get)]
+    pub min_length: Option<usize>,
+    #[pyo3(get)]
+    pub max_length: Option<usize>,
+    #[pyo3(get)]
+    pub pattern: Option<String>,
+    #[pyo3(get)]
+    pub discriminator: Option<String>,
+    #[pyo3(get)]
+    pub deprecated: Option<Py<PyAny>>,
+    #[pyo3(get)]
+    pub include_in_schema: bool,
+    #[pyo3(get)]
+    pub json_schema_extra: Option<Py<PyAny>>,
+    #[pyo3(get)]
+    pub examples: Option<Py<PyAny>>,
+    #[pyo3(get)]
+    pub openapi_examples: Option<Py<PyAny>>,
+    /// Which location this parameter binds to (path / query / header / cookie).
+    pub in_: ParamTypes,
+}
+
+/// Get Python `None` as `Py<PyAny>`.
+fn py_none(py: Python<'_>) -> Py<PyAny> {
+    PyNone::get(py).to_owned().into_any().unbind()
+}
+
+fn none_or(py: Python<'_>, v: Option<Py<PyAny>>) -> Py<PyAny> {
+    v.unwrap_or_else(|| py_none(py))
+}
+
+/// Format a `Py<PyAny>` for `__repr__` output.
+fn repr_of(py: Python<'_>, obj: &Py<PyAny>) -> String {
+    match obj.bind(py).repr() {
+        Ok(s) => s.to_string(),
+        Err(_) => "<object>".to_owned(),
+    }
+}
+
+impl Param {
+    /// Shared constructor used by `Param::new` and every subtype.
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        py: Python<'_>,
+        in_: ParamTypes,
+        default: Option<Py<PyAny>>,
+        alias: Option<String>,
+        title: Option<String>,
+        description: Option<String>,
+        gt: Option<f64>,
+        ge: Option<f64>,
+        lt: Option<f64>,
+        le: Option<f64>,
+        min_length: Option<usize>,
+        max_length: Option<usize>,
+        pattern: Option<String>,
+        discriminator: Option<String>,
+        examples: Option<Py<PyAny>>,
+        openapi_examples: Option<Py<PyAny>>,
+        deprecated: Option<Py<PyAny>>,
+        include_in_schema: bool,
+        json_schema_extra: Option<Py<PyAny>>,
+    ) -> Self {
+        Self {
+            default: none_or(py, default),
+            alias,
+            title,
+            description,
+            gt,
+            ge,
+            lt,
+            le,
+            min_length,
+            max_length,
+            pattern,
+            discriminator,
+            deprecated,
+            include_in_schema,
+            json_schema_extra,
+            examples,
+            openapi_examples,
+            in_,
+        }
+    }
+}
+
+#[pymethods]
+impl Param {
+    #[new]
+    #[pyo3(signature = (
+        default = None,
+        *,
+        alias = None,
+        title = None,
+        description = None,
+        gt = None,
+        ge = None,
+        lt = None,
+        le = None,
+        min_length = None,
+        max_length = None,
+        pattern = None,
+        discriminator = None,
+        examples = None,
+        openapi_examples = None,
+        deprecated = None,
+        include_in_schema = true,
+        json_schema_extra = None,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python<'_>,
+        default: Option<Py<PyAny>>,
+        alias: Option<String>,
+        title: Option<String>,
+        description: Option<String>,
+        gt: Option<f64>,
+        ge: Option<f64>,
+        lt: Option<f64>,
+        le: Option<f64>,
+        min_length: Option<usize>,
+        max_length: Option<usize>,
+        pattern: Option<String>,
+        discriminator: Option<String>,
+        examples: Option<Py<PyAny>>,
+        openapi_examples: Option<Py<PyAny>>,
+        deprecated: Option<Py<PyAny>>,
+        include_in_schema: bool,
+        json_schema_extra: Option<Py<PyAny>>,
+    ) -> Self {
+        Self::build(
+            py,
+            ParamTypes::Query,
+            default,
+            alias,
+            title,
+            description,
+            gt,
+            ge,
+            lt,
+            le,
+            min_length,
+            max_length,
+            pattern,
+            discriminator,
+            examples,
+            openapi_examples,
+            deprecated,
+            include_in_schema,
+            json_schema_extra,
+        )
+    }
+
+    /// Expose the param location to Python as `in_`.
+    #[getter(in_)]
+    fn get_in(&self) -> ParamTypes {
+        self.in_
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> String {
+        format!("Param({})", repr_of(py, &self.default))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Subtypes — thin wrappers that fix `in_` to the right variant
+// ---------------------------------------------------------------------------
+
+/// Macro to reduce boilerplate for Param subtypes that share the exact same
+/// constructor signature (all except Header, which adds `convert_underscores`).
+macro_rules! param_subtype {
+    ($name:ident, $variant:expr, doc = $doc:literal) => {
+        #[doc = $doc]
+        #[pyclass(extends = Param)]
+        #[derive(Debug)]
+        pub struct $name {}
+
+        #[pymethods]
+        impl $name {
+            #[new]
+            #[pyo3(signature = (
+                default = None,
+                *,
+                alias = None,
+                title = None,
+                description = None,
+                gt = None,
+                ge = None,
+                lt = None,
+                le = None,
+                min_length = None,
+                max_length = None,
+                pattern = None,
+                discriminator = None,
+                examples = None,
+                openapi_examples = None,
+                deprecated = None,
+                include_in_schema = true,
+                json_schema_extra = None,
+            ))]
+            #[allow(clippy::too_many_arguments)]
+            fn new(
+                py: Python<'_>,
+                default: Option<Py<PyAny>>,
+                alias: Option<String>,
+                title: Option<String>,
+                description: Option<String>,
+                gt: Option<f64>,
+                ge: Option<f64>,
+                lt: Option<f64>,
+                le: Option<f64>,
+                min_length: Option<usize>,
+                max_length: Option<usize>,
+                pattern: Option<String>,
+                discriminator: Option<String>,
+                examples: Option<Py<PyAny>>,
+                openapi_examples: Option<Py<PyAny>>,
+                deprecated: Option<Py<PyAny>>,
+                include_in_schema: bool,
+                json_schema_extra: Option<Py<PyAny>>,
+            ) -> (Self, Param) {
+                let parent = Param::build(
+                    py,
+                    $variant,
+                    default,
+                    alias,
+                    title,
+                    description,
+                    gt,
+                    ge,
+                    lt,
+                    le,
+                    min_length,
+                    max_length,
+                    pattern,
+                    discriminator,
+                    examples,
+                    openapi_examples,
+                    deprecated,
+                    include_in_schema,
+                    json_schema_extra,
+                );
+                ($name {}, parent)
+            }
+
+            fn __repr__(self_: PyRef<'_, Self>) -> String {
+                let py = self_.py();
+                let parent = self_.as_super();
+                format!(
+                    "{}({})",
+                    stringify!($name),
+                    repr_of(py, &parent.default),
+                )
+            }
+        }
+    };
+}
+
+param_subtype!(Path, ParamTypes::Path, doc = "Path parameter descriptor.");
+param_subtype!(Query, ParamTypes::Query, doc = "Query parameter descriptor.");
+param_subtype!(Cookie, ParamTypes::Cookie, doc = "Cookie parameter descriptor.");
+
+// ---------------------------------------------------------------------------
+// Header — same as the others but carries `convert_underscores`
+// ---------------------------------------------------------------------------
+
+/// Header parameter descriptor.
+///
+/// Adds `convert_underscores` (default `true`) which, when set, converts
+/// `_` in header names to `-` for HTTP header lookup.
+#[pyclass(extends = Param)]
+#[derive(Debug)]
+pub struct Header {
+    #[pyo3(get)]
+    pub convert_underscores: bool,
+}
+
+#[pymethods]
+impl Header {
+    #[new]
+    #[pyo3(signature = (
+        default = None,
+        *,
+        alias = None,
+        convert_underscores = true,
+        title = None,
+        description = None,
+        gt = None,
+        ge = None,
+        lt = None,
+        le = None,
+        min_length = None,
+        max_length = None,
+        pattern = None,
+        discriminator = None,
+        examples = None,
+        openapi_examples = None,
+        deprecated = None,
+        include_in_schema = true,
+        json_schema_extra = None,
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python<'_>,
+        default: Option<Py<PyAny>>,
+        alias: Option<String>,
+        convert_underscores: bool,
+        title: Option<String>,
+        description: Option<String>,
+        gt: Option<f64>,
+        ge: Option<f64>,
+        lt: Option<f64>,
+        le: Option<f64>,
+        min_length: Option<usize>,
+        max_length: Option<usize>,
+        pattern: Option<String>,
+        discriminator: Option<String>,
+        examples: Option<Py<PyAny>>,
+        openapi_examples: Option<Py<PyAny>>,
+        deprecated: Option<Py<PyAny>>,
+        include_in_schema: bool,
+        json_schema_extra: Option<Py<PyAny>>,
+    ) -> (Self, Param) {
+        let parent = Param::build(
+            py,
+            ParamTypes::Header,
+            default,
+            alias,
+            title,
+            description,
+            gt,
+            ge,
+            lt,
+            le,
+            min_length,
+            max_length,
+            pattern,
+            discriminator,
+            examples,
+            openapi_examples,
+            deprecated,
+            include_in_schema,
+            json_schema_extra,
+        );
+        (Header { convert_underscores }, parent)
+    }
+
+    fn __repr__(self_: PyRef<'_, Self>) -> String {
+        let py = self_.py();
+        let parent = self_.as_super();
+        format!("Header({})", repr_of(py, &parent.default))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Module registration
+// ---------------------------------------------------------------------------
+
+pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<ParamTypes>()?;
+    m.add_class::<Param>()?;
+    m.add_class::<Path>()?;
+    m.add_class::<Query>()?;
+    m.add_class::<Header>()?;
+    m.add_class::<Cookie>()?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn param_types_are_distinct() {
+        assert_ne!(ParamTypes::Query, ParamTypes::Path);
+        assert_ne!(ParamTypes::Header, ParamTypes::Cookie);
+        assert_eq!(ParamTypes::Path, ParamTypes::Path);
+    }
+
+    #[test]
+    fn param_defaults() {
+        // try_attach returns None when no Python interpreter is available
+        // (e.g. running `cargo test` outside Python). Silently skipped.
+        Python::try_attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, true, None,
+            );
+            assert_eq!(p.in_, ParamTypes::Query);
+            assert!(p.alias.is_none());
+            assert!(p.include_in_schema);
+            assert!(p.default.bind(py).is_none());
+        });
+    }
+
+    #[test]
+    fn path_sets_in() {
+        Python::try_attach(|py| {
+            let (_, parent) = Path::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, true, None,
+            );
+            assert_eq!(parent.in_, ParamTypes::Path);
+        });
+    }
+
+    #[test]
+    fn header_convert_underscores_default() {
+        Python::try_attach(|py| {
+            let (h, parent) = Header::new(
+                py, None, None, true, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, true, None,
+            );
+            assert!(h.convert_underscores);
+            assert_eq!(parent.in_, ParamTypes::Header);
+        });
+    }
+
+    #[test]
+    fn cookie_sets_in() {
+        Python::try_attach(|py| {
+            let (_, parent) = Cookie::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, true, None,
+            );
+            assert_eq!(parent.in_, ParamTypes::Cookie);
+        });
+    }
+
+    #[test]
+    fn param_with_constraints() {
+        Python::try_attach(|py| {
+            let p = Param::new(
+                py,
+                None,
+                Some("my_alias".to_owned()),
+                Some("My Title".to_owned()),
+                Some("A description".to_owned()),
+                Some(0.0),
+                Some(1.0),
+                Some(100.0),
+                Some(99.0),
+                Some(1),
+                Some(255),
+                Some(r"^\d+$".to_owned()),
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            );
+            assert_eq!(p.alias.as_deref(), Some("my_alias"));
+            assert_eq!(p.gt, Some(0.0));
+            assert_eq!(p.le, Some(99.0));
+            assert_eq!(p.min_length, Some(1));
+            assert!(!p.include_in_schema);
+        });
+    }
 }
