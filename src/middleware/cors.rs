@@ -1,0 +1,369 @@
+use super::{
+    HeaderPair, add_vary_header, call_asgi_app, call_async_callable, get_header, has_header,
+    make_message_collector, message_headers, message_status, message_type, messages_to_vec,
+    scope_headers, scope_method, scope_type, send_body, send_start, upsert_header,
+};
+use pyo3::prelude::*;
+
+const ALL_METHODS: [&str; 7] = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"];
+const SAFELISTED_HEADERS: [&str; 4] = ["Accept", "Accept-Language", "Content-Language", "Content-Type"];
+
+#[pyclass]
+pub struct CORSMiddleware {
+    app: Py<PyAny>,
+    allow_origins: Vec<String>,
+    allow_methods: Vec<String>,
+    allow_headers: Vec<String>,
+    allow_credentials: bool,
+    allow_origin_regex: Option<String>,
+    expose_headers: Vec<String>,
+    max_age: u32,
+    allow_all_origins: bool,
+    allow_all_headers: bool,
+}
+
+#[pymethods]
+impl CORSMiddleware {
+    #[new]
+    #[pyo3(signature = (
+        app,
+        allow_origins=Vec::new(),
+        allow_methods=vec!["GET".to_owned()],
+        allow_headers=Vec::new(),
+        allow_credentials=false,
+        allow_origin_regex=None,
+        expose_headers=Vec::new(),
+        max_age=600
+    ))]
+    fn new(
+        app: Py<PyAny>,
+        allow_origins: Vec<String>,
+        allow_methods: Vec<String>,
+        allow_headers: Vec<String>,
+        allow_credentials: bool,
+        allow_origin_regex: Option<String>,
+        expose_headers: Vec<String>,
+        max_age: u32,
+    ) -> Self {
+        let allow_all_origins = allow_origins.iter().any(|origin| origin == "*");
+        let allow_all_headers = allow_headers.iter().any(|header| header == "*");
+        let allow_methods = if allow_methods.iter().any(|method| method == "*") {
+            ALL_METHODS.iter().map(|method| (*method).to_owned()).collect()
+        } else {
+            allow_methods
+        };
+        let mut allowed_headers = SAFELISTED_HEADERS
+            .iter()
+            .map(|header| header.to_ascii_lowercase())
+            .collect::<Vec<_>>();
+        allowed_headers.extend(allow_headers.into_iter().map(|header| header.to_ascii_lowercase()));
+        allowed_headers.sort();
+        allowed_headers.dedup();
+
+        Self {
+            app,
+            allow_origins,
+            allow_methods,
+            allow_headers: allowed_headers,
+            allow_credentials,
+            allow_origin_regex,
+            expose_headers,
+            max_age,
+            allow_all_origins,
+            allow_all_headers,
+        }
+    }
+
+    fn __call__<'py>(
+        &self,
+        py: Python<'py>,
+        scope: Py<PyAny>,
+        receive: Py<PyAny>,
+        send: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let app = self.app.clone_ref(py);
+        let allow_origins = self.allow_origins.clone();
+        let allow_methods = self.allow_methods.clone();
+        let allow_headers = self.allow_headers.clone();
+        let allow_credentials = self.allow_credentials;
+        let allow_origin_regex = self.allow_origin_regex.clone();
+        let expose_headers = self.expose_headers.clone();
+        let max_age = self.max_age;
+        let allow_all_origins = self.allow_all_origins;
+        let allow_all_headers = self.allow_all_headers;
+
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            if Python::attach(|py| scope_type(py, &scope))? != "http" {
+                return call_asgi_app(&app, scope, receive, send).await;
+            }
+
+            let request_method = Python::attach(|py| scope_method(py, &scope))?;
+            let request_headers = Python::attach(|py| scope_headers(py, &scope))?;
+            let Some(origin) = get_header(&request_headers, "origin") else {
+                return call_asgi_app(&app, scope, receive, send).await;
+            };
+
+            let state = CorsState {
+                allow_origins,
+                allow_methods,
+                allow_headers,
+                allow_credentials,
+                allow_origin_regex,
+                expose_headers,
+                max_age,
+                allow_all_origins,
+                allow_all_headers,
+            };
+
+            if request_method.eq_ignore_ascii_case("OPTIONS")
+                && get_header(&request_headers, "access-control-request-method").is_some()
+            {
+                let (status, headers, body) = state.preflight_response(&request_headers)?;
+                send_start(&send, status, &headers).await?;
+                send_body(&send, body.as_bytes(), false).await?;
+                return Ok(());
+            }
+
+            let (capture_send, messages) = Python::attach(make_message_collector)?;
+            call_asgi_app(&app, scope, receive, capture_send).await?;
+
+            let captured = Python::attach(|py| messages_to_vec(py, &messages))?;
+            if captured.is_empty() {
+                return Ok(());
+            }
+
+            let mut replayed_start = false;
+            for message in &captured {
+                let kind = Python::attach(|py| message_type(py, message))?;
+                if !replayed_start && kind == "http.response.start" {
+                    let status = Python::attach(|py| message_status(py, message))?;
+                    let mut headers = Python::attach(|py| message_headers(py, message))?;
+                    state.apply_simple_headers(&request_headers, &origin, &mut headers)?;
+                    send_start(&send, status, &headers).await?;
+                    replayed_start = true;
+                } else {
+                    let cloned = Python::attach(|py| message.clone_ref(py));
+                    call_async_callable(&send, cloned).await?;
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+struct CorsState {
+    allow_origins: Vec<String>,
+    allow_methods: Vec<String>,
+    allow_headers: Vec<String>,
+    allow_credentials: bool,
+    allow_origin_regex: Option<String>,
+    expose_headers: Vec<String>,
+    max_age: u32,
+    allow_all_origins: bool,
+    allow_all_headers: bool,
+}
+
+impl CorsState {
+    fn is_allowed_origin(&self, origin: &str) -> PyResult<bool> {
+        if self.allow_all_origins || self.allow_origins.iter().any(|allowed| allowed == origin) {
+            return Ok(true);
+        }
+        let Some(pattern) = &self.allow_origin_regex else {
+            return Ok(false);
+        };
+        Python::attach(|py| {
+            let re = py.import("re")?;
+            Ok(!re.call_method1("fullmatch", (pattern, origin))?.is_none())
+        })
+    }
+
+    fn preflight_response(&self, request_headers: &[HeaderPair]) -> PyResult<(u16, Vec<HeaderPair>, String)> {
+        let requested_origin = get_header(request_headers, "origin").unwrap_or_default();
+        let requested_method = get_header(request_headers, "access-control-request-method").unwrap_or_default();
+        let requested_headers = get_header(request_headers, "access-control-request-headers");
+
+        let mut headers = Vec::new();
+        if !self.allow_all_origins || self.allow_credentials {
+            add_vary_header(&mut headers, "Origin");
+        } else {
+            upsert_header(&mut headers, "access-control-allow-origin", "*");
+        }
+        upsert_header(
+            &mut headers,
+            "access-control-allow-methods",
+            &self.allow_methods.join(", "),
+        );
+        upsert_header(&mut headers, "access-control-max-age", &self.max_age.to_string());
+        if !self.allow_all_headers {
+            upsert_header(
+                &mut headers,
+                "access-control-allow-headers",
+                &self.allow_headers.join(", "),
+            );
+        }
+        if self.allow_credentials {
+            upsert_header(&mut headers, "access-control-allow-credentials", "true");
+        }
+
+        let mut failures = Vec::new();
+        if self.is_allowed_origin(&requested_origin)? {
+            if !self.allow_all_origins || self.allow_credentials {
+                upsert_header(&mut headers, "access-control-allow-origin", &requested_origin);
+            }
+        } else {
+            failures.push("origin");
+        }
+
+        if !self.allow_methods.iter().any(|method| method == &requested_method) {
+            failures.push("method");
+        }
+
+        if self.allow_all_headers {
+            if let Some(requested_headers) = requested_headers.as_deref() {
+                upsert_header(&mut headers, "access-control-allow-headers", requested_headers);
+            }
+        } else if let Some(requested_headers) = requested_headers.as_deref() {
+            for header in requested_headers.split(',').map(str::trim).filter(|header| !header.is_empty()) {
+                if !self.allow_headers.iter().any(|allowed| allowed.eq_ignore_ascii_case(header)) {
+                    failures.push("headers");
+                    break;
+                }
+            }
+        }
+
+        let body = if failures.is_empty() {
+            "OK".to_owned()
+        } else {
+            format!("Disallowed CORS {}", failures.join(", "))
+        };
+        upsert_header(&mut headers, "content-type", "text/plain; charset=utf-8");
+        upsert_header(&mut headers, "content-length", &body.len().to_string());
+        Ok((if failures.is_empty() { 200 } else { 400 }, headers, body))
+    }
+
+    fn apply_simple_headers(
+        &self,
+        request_headers: &[HeaderPair],
+        origin: &str,
+        headers: &mut Vec<HeaderPair>,
+    ) -> PyResult<()> {
+        if self.allow_all_origins {
+            upsert_header(headers, "access-control-allow-origin", "*");
+        }
+        if self.allow_credentials {
+            upsert_header(headers, "access-control-allow-credentials", "true");
+        }
+        if !self.expose_headers.is_empty() {
+            upsert_header(
+                headers,
+                "access-control-expose-headers",
+                &self.expose_headers.join(", "),
+            );
+        }
+
+        if (self.allow_all_origins && self.allow_credentials)
+            || (!self.allow_all_origins && self.is_allowed_origin(origin)?)
+        {
+            upsert_header(headers, "access-control-allow-origin", origin);
+            add_vary_header(headers, "Origin");
+        }
+
+        if has_header(request_headers, "cookie") && self.allow_all_origins {
+            upsert_header(headers, "access-control-allow-origin", origin);
+            add_vary_header(headers, "Origin");
+        }
+        Ok(())
+    }
+}
+
+#[allow(dead_code)]
+pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<CORSMiddleware>()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::{PyDict, PyList};
+
+    #[test]
+    fn cors_preflight_sets_allow_origin_and_methods() {
+        Python::initialize();
+        Python::attach(|py| {
+            let globals = PyDict::new(py);
+            globals.set_item("messages", PyList::empty(py)).unwrap();
+            py.import("builtins")
+                .unwrap()
+                .call_method1(
+                    "exec",
+                    (
+                        r#"
+async def receive():
+    return {"type": "http.request", "body": b"", "more_body": False}
+
+async def send(message):
+    messages.append(dict(message))
+
+async def app(scope, receive, send):
+    raise AssertionError("app should not run for preflight")
+"#,
+                        &globals,
+                    ),
+                )
+                .unwrap();
+
+            let middleware = CORSMiddleware::new(
+                globals.get_item("app").unwrap().unwrap().unbind(),
+                vec!["https://allowed.example".to_owned()],
+                vec!["GET".to_owned(), "POST".to_owned()],
+                vec!["X-Token".to_owned()],
+                true,
+                None,
+                vec![],
+                600,
+            );
+
+            let scope = PyDict::new(py);
+            scope.set_item("type", "http").unwrap();
+            scope.set_item("method", "OPTIONS").unwrap();
+            scope.set_item(
+                "headers",
+                vec![
+                    (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+                    (b"access-control-request-method".to_vec(), b"POST".to_vec()),
+                    (b"access-control-request-headers".to_vec(), b"X-Token".to_vec()),
+                ],
+            )
+            .unwrap();
+
+            let awaitable = middleware
+                .__call__(
+                    py,
+                    scope.unbind().into_any(),
+                    globals.get_item("receive").unwrap().unwrap().unbind(),
+                    globals.get_item("send").unwrap().unwrap().unbind(),
+                )
+                .unwrap();
+            py.import("asyncio")
+                .unwrap()
+                .call_method1("run", (&awaitable,))
+                .unwrap();
+
+            let messages = globals.get_item("messages").unwrap().unwrap();
+            assert_eq!(messages.len().unwrap(), 2);
+            let start = messages.get_item(0).unwrap();
+            let status: u16 = start.get_item("status").unwrap().extract().unwrap();
+            assert_eq!(status, 200);
+            let headers: Vec<(Vec<u8>, Vec<u8>)> = start.get_item("headers").unwrap().extract().unwrap();
+            assert_eq!(
+                get_header(&headers, "access-control-allow-origin").unwrap(),
+                "https://allowed.example"
+            );
+            assert_eq!(
+                get_header(&headers, "access-control-allow-methods").unwrap(),
+                "GET, POST"
+            );
+        });
+    }
+}

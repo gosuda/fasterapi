@@ -299,7 +299,7 @@ mod tests {
             assert!((extracted - 3.14).abs() < f64::EPSILON);
 
             // bool
-            let b: Bound<'_, PyAny> = true.into_pyobject(py).unwrap().clone().into_any();
+            let b: Bound<'_, PyAny> = true.into_pyobject(py).unwrap().to_owned().into_any();
             let result = encode_value(py, &b, None, None, true, false, false, false, None).unwrap();
             assert!(result.extract::<bool>(py).unwrap());
         });
