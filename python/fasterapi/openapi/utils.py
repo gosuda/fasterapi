@@ -1,18 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
+from .._vendor import ensure_vendored_packages
 
+ensure_vendored_packages()
 
-def get_openapi(
-    *args: Any,
-    title: str = "FasterAPI",
-    version: str = "0.0.0",
-    routes: list[Any] | None = None,
-    **kwargs: Any,
-) -> dict[str, Any]:
-    return {
-        "openapi": "3.1.0",
-        "info": {"title": title, "version": version},
-        "paths": {},
-        "components": {},
-    }
+from fastapi.openapi.utils import get_openapi as get_openapi
+
+__all__ = ["get_openapi"]

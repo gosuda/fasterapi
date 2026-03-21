@@ -1,6 +1,13 @@
-"""FasterAPI Python facade stubs for the Rust core."""
+"""FasterAPI facade over the vendored FastAPI/Starlette implementation."""
 
-from . import status as status
+from __future__ import annotations
+
+from ._vendor import ensure_vendored_packages
+
+ensure_vendored_packages()
+
+from starlette import status as status
+
 from .applications import FastAPI as FastAPI
 from .applications import FasterAPI as FasterAPI
 from .background import BackgroundTasks as BackgroundTasks
@@ -22,7 +29,10 @@ from .routing import APIRouter as APIRouter
 from .websockets import WebSocket as WebSocket
 from .websockets import WebSocketDisconnect as WebSocketDisconnect
 
-__version__ = "0.0.0"
+try:
+    from ._core import __version__ as __version__
+except ImportError:  # pragma: no cover
+    from fastapi import __version__ as __version__
 
 __all__ = [
     "APIRouter",
