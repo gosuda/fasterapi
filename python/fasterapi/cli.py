@@ -7,8 +7,7 @@ except ImportError:  # pragma: no cover
 def main() -> None:
     if not cli_main:
         message = (
-            'To use the fastapi command, please install "fastapi[standard]":\n\n'
-            '\tpip install "fastapi[standard]"\n'
+            'To use the fastapi command, please install "fastapi[standard]":\n\n\tpip install "fastapi[standard]"\n'
         )
         print(message)
         raise RuntimeError(message)

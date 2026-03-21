@@ -36,3 +36,22 @@ repos:
         entry: cargo clippy --profile dev --all-targets --all-features --workspace --
         files: \.rs$
         pass_filenames: false # Always run, regardless of changed files
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.7
+    hooks:
+      # Run the linter.
+      - id: ruff-check
+        args: [--fix, "python/"] # Automatically fix issues in the python/ directory
+      # Run the formatter.
+      - id: ruff-format
+        args: ["python/"]
+
+  - repo: local
+    hooks:
+      - id: pyright
+        name: pyright
+        entry: uv run pyright python/
+        language: system
+        types: [python]
+        pass_filenames: false
