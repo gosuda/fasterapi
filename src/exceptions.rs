@@ -341,9 +341,7 @@ mod tests {
             let detail = PyString::new(py, "Forbidden access").into_any().unbind();
             let headers = pyo3::types::PyDict::new(py);
             headers.set_item("X-Error", "custom").unwrap();
-            let exc = HTTPException::new(
-                py, 403, Some(detail), Some(headers.into_any().unbind()),
-            );
+            let exc = HTTPException::new(py, 403, Some(detail), Some(headers.into_any().unbind()));
             assert_eq!(exc.status_code, 403);
             assert!(exc.headers.is_some());
             assert_eq!(exc.__str__(py).unwrap(), "403: Forbidden access");
@@ -373,10 +371,7 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let errors = PyList::new(py, ["field required"]).unwrap();
-            let exc = RequestValidationError::new(
-                errors.into_any().unbind(),
-                Some(py.None()),
-            );
+            let exc = RequestValidationError::new(errors.into_any().unbind(), Some(py.None()));
             assert!(exc.body.is_some());
             let returned = exc.errors(py).unwrap();
             let returned_len: usize = returned.bind(py).len().unwrap();
@@ -389,10 +384,7 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let errors = PyList::new(py, ["bad input"]).unwrap();
-            let exc = WebSocketRequestValidationError::new(
-                errors.into_any().unbind(),
-                None,
-            );
+            let exc = WebSocketRequestValidationError::new(errors.into_any().unbind(), None);
             let formatted = exc.__str__(py).unwrap();
             assert!(formatted.starts_with("1 validation error:"));
             assert!(formatted.contains("bad input"));
@@ -404,10 +396,7 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let errors = PyList::new(py, ["err1", "err2"]).unwrap();
-            let exc = ResponseValidationError::new(
-                errors.into_any().unbind(),
-                None,
-            );
+            let exc = ResponseValidationError::new(errors.into_any().unbind(), None);
             let repr = exc.__repr__(py).unwrap();
             assert!(repr.starts_with("ResponseValidationError("));
         });
@@ -463,5 +452,4 @@ mod tests {
             assert!(repr.starts_with("RequestValidationError("));
         });
     }
-
 }

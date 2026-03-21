@@ -1,4 +1,6 @@
+pub mod appconfig;
 pub mod config;
+pub mod flowcontrol;
 pub mod lifespan;
 pub mod serve;
 pub mod tls;
@@ -6,7 +8,7 @@ pub mod ws;
 
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList, PyNone, PyTuple};
+use pyo3::types::{PyBytes, PyDict, PyIterator, PyList, PyNone, PyTuple};
 
 pub(crate) type HeaderPair = (Vec<u8>, Vec<u8>);
 
@@ -30,9 +32,57 @@ pub(crate) fn py_none(py: Python<'_>) -> Py<PyAny> {
 }
 
 pub(crate) async fn await_python_awaitable(awaitable: Py<PyAny>) -> PyResult<Py<PyAny>> {
-    let future =
-        Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone()))?;
-    future.await
+    let run_via_asyncio = || {
+        Python::attach(|py| {
+            let locals = PyDict::new(py);
+            py.import("builtins")?
+                .call_method1(
+                    "exec",
+                    (
+                        "async def _invoke(awaitable):\n    return await awaitable\n",
+                        &locals,
+                    ),
+                )?;
+            let coroutine = locals
+                .get_item("_invoke")?
+                .ok_or_else(|| PyKeyError::new_err("_invoke"))?
+                .call1((awaitable.bind(py),))?;
+            let asyncio = py.import("asyncio")?;
+            Ok(asyncio.call_method1("run", (coroutine,))?.unbind())
+        })
+    };
+
+    match Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone())) {
+        Ok(future) => match future.await {
+            Ok(result) => Ok(result),
+            Err(err) if err.to_string().contains("no running event loop") => run_via_asyncio(),
+            Err(err) => Err(err),
+        },
+        Err(err) if err.to_string().contains("no running event loop") => run_via_asyncio(),
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn run_in_event_loop(
+    py: Python<'_>,
+    callable: Bound<'_, PyAny>,
+    args: Bound<'_, PyTuple>,
+    kwargs: Bound<'_, PyDict>,
+) -> PyResult<Py<PyAny>> {
+    let locals = PyDict::new(py);
+    py.import("builtins")?.call_method1(
+        "exec",
+        (
+            "import asyncio\nasync def invoke(callable, args, kwargs):\n    return await callable(*args, **kwargs)\n",
+            &locals,
+        ),
+    )?;
+    let invoke = locals
+        .get_item("invoke")?
+        .ok_or_else(|| PyKeyError::new_err("invoke"))?;
+    let coroutine = invoke.call1((callable, args, kwargs))?;
+    Ok(py.import("asyncio")?.call_method1("run", (coroutine,))?.unbind())
 }
 
 pub(crate) async fn call_asgi_app(
@@ -42,13 +92,11 @@ pub(crate) async fn call_asgi_app(
     send: Py<PyAny>,
 ) -> PyResult<()> {
     let app = Python::attach(|py| app.clone_ref(py));
-    let future = Python::attach(|py| {
-        let awaitable = app
-            .bind(py)
-            .call1((scope.bind(py), receive.bind(py), send.bind(py)))?;
-        pyo3_async_runtimes::tokio::into_future(awaitable)
+    let awaitable = Python::attach(|py| {
+        Ok::<Py<PyAny>, PyErr>(app.bind(py).call1((scope.bind(py), receive.bind(py), send.bind(py)))?.unbind())
     })?;
-    future.await.map(|_| ())
+    let _ = await_python_awaitable(awaitable).await?;
+    Ok(())
 }
 
 pub(crate) fn make_async_queue_endpoints(
@@ -134,7 +182,22 @@ pub(crate) fn message_status(py: Python<'_>, message: &Py<PyAny>) -> PyResult<u1
 
 pub(crate) fn message_headers(py: Python<'_>, message: &Py<PyAny>) -> PyResult<Vec<HeaderPair>> {
     match message.bind(py).cast::<PyDict>()?.get_item("headers")? {
-        Some(headers) => headers.extract(),
+        Some(headers) => {
+            let iterator = PyIterator::from_object(&headers)?;
+            iterator
+                .map(|item| {
+                    let item = item?;
+                    let mut pair = PyIterator::from_object(&item)?;
+                    let name = pair
+                        .next()
+                        .ok_or_else(|| PyKeyError::new_err("header pair must contain two items"))??;
+                    let value = pair
+                        .next()
+                        .ok_or_else(|| PyKeyError::new_err("header pair must contain two items"))??;
+                    Ok((name.extract::<Vec<u8>>()?, value.extract::<Vec<u8>>()?))
+                })
+                .collect()
+        }
         None => Ok(Vec::new()),
     }
 }
@@ -213,6 +276,8 @@ pub(crate) fn py_message(
 pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(parent.py(), "server")?;
     m.add_class::<config::ServerConfig>()?;
+    appconfig::register(&m)?;
+    flowcontrol::register(&m)?;
     m.add_class::<serve::Server>()?;
     m.add_class::<lifespan::Lifespan>()?;
     m.add_function(wrap_pyfunction!(serve::run, &m)?)?;

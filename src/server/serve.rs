@@ -1,6 +1,8 @@
 use std::convert::Infallible;
+use std::mem::MaybeUninit;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, anyhow};
 use bytes::Bytes;
@@ -31,6 +33,67 @@ pub(crate) struct ConnectionInfo {
     pub(crate) scheme: &'static str,
     pub(crate) client: Option<SocketAddr>,
     pub(crate) server: SocketAddr,
+}
+
+fn header_pairs_contain(headers: &[HeaderPair], needle: &str) -> bool {
+    headers
+        .iter()
+        .any(|(name, _)| name.as_slice().eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+fn string_headers_contain(headers: &[(String, String)], needle: &str) -> bool {
+    headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(needle))
+}
+
+fn http_date_header() -> anyhow::Result<String> {
+    let unix_seconds: nix::libc::time_t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .context("system clock is before the unix epoch")?
+        .as_secs()
+        .cast_signed();
+    let mut broken_down = MaybeUninit::<nix::libc::tm>::zeroed();
+    let result = unsafe { nix::libc::gmtime_r(&raw const unix_seconds, broken_down.as_mut_ptr()) };
+    if result.is_null() {
+        return Err(anyhow!("gmtime_r failed while formatting the date header"));
+    }
+    let broken_down = unsafe { broken_down.assume_init() };
+    let mut buffer = [0u8; 64];
+    let written = unsafe {
+        nix::libc::strftime(
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            c"%a, %d %b %Y %H:%M:%S GMT".as_ptr(),
+            &raw const broken_down,
+        )
+    };
+    if written == 0 {
+        return Err(anyhow!("strftime could not format an RFC 7231 date"));
+    }
+    std::str::from_utf8(&buffer[..written])
+        .map(str::to_owned)
+        .context("date header was not valid UTF-8")
+}
+
+fn default_response_headers(
+    config: &ServerConfig,
+    response_headers: &[HeaderPair],
+) -> anyhow::Result<Vec<(String, String)>> {
+    let mut headers = config.headers.clone();
+    if config.server_header
+        && !string_headers_contain(&headers, "server")
+        && !header_pairs_contain(response_headers, "server")
+    {
+        headers.push((String::from("server"), String::from("fasterapi")));
+    }
+    if config.date_header
+        && !string_headers_contain(&headers, "date")
+        && !header_pairs_contain(response_headers, "date")
+    {
+        headers.push((String::from("date"), http_date_header()?));
+    }
+    Ok(headers)
 }
 
 #[pyclass]
@@ -94,6 +157,7 @@ async fn serve_until_stopped(app: Py<PyAny>, config: ServerConfig) -> anyhow::Re
                 let state = Python::attach(|py| state.clone_ref(py));
                 let tls_acceptor = tls_acceptor.clone();
                 let concurrency_limit = concurrency_limit.clone();
+                let config = config.clone();
 
                 tokio::spawn(async move {
                     let _permit = match concurrency_limit {
@@ -107,9 +171,9 @@ async fn serve_until_stopped(app: Py<PyAny>, config: ServerConfig) -> anyhow::Re
                     let result = async {
                         if let Some(acceptor) = tls_acceptor {
                             let tls_stream = acceptor.accept(stream).await.context("TLS handshake failed")?;
-                            serve_connection(tls_stream, app, state, info).await
+                            serve_connection(tls_stream, app, state, info, config).await
                         } else {
-                            serve_connection(stream, app, state, info).await
+                            serve_connection(stream, app, state, info, config).await
                         }
                     }
                     .await;
@@ -167,24 +231,28 @@ async fn serve_connection<IO>(
     app: Py<PyAny>,
     state: Py<PyAny>,
     info: ConnectionInfo,
+    config: ServerConfig,
 ) -> anyhow::Result<()>
 where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let keep_alive = config.timeout_keep_alive > 0;
+    let service_config = config.clone();
     let service = service_fn(move |req| {
         let app = Python::attach(|py| app.clone_ref(py));
         let state = Python::attach(|py| state.clone_ref(py));
+        let config = service_config.clone();
         async move {
-            let response = match handle_request(app, req, state, info).await {
+            let response = match handle_request(app, req, state, info, &config).await {
                 Ok(response) => response,
-                Err(error) => internal_server_error_response(&error),
+                Err(error) => internal_server_error_response(&error, &config),
             };
             Ok::<_, Infallible>(response)
         }
     });
 
     http1::Builder::new()
-        .keep_alive(true)
+        .keep_alive(keep_alive)
         .serve_connection(TokioIo::new(io), service)
         .with_upgrades()
         .await
@@ -196,12 +264,13 @@ async fn handle_request(
     mut req: Request<Incoming>,
     state: Py<PyAny>,
     info: ConnectionInfo,
+    config: &ServerConfig,
 ) -> anyhow::Result<Response<Full<Bytes>>> {
     if ws::is_upgrade_request(&req) {
-        return ws::handle_upgrade(app, &mut req, state, info).await;
+        return ws::handle_upgrade(app, &mut req, state, info, &config.root_path).await;
     }
 
-    let scope = build_http_scope(&req, &state, info)?;
+    let scope = build_http_scope(&req, &state, info, &config.root_path)?;
     let body = req
         .body_mut()
         .collect()
@@ -209,13 +278,14 @@ async fn handle_request(
         .context("failed to read HTTP request body")?
         .to_bytes();
     let messages = run_http_asgi_app(app, scope, body).await?;
-    response_from_http_messages(&messages)
+    response_from_http_messages(&messages, config)
 }
 
 pub(crate) fn build_http_scope<B>(
     req: &Request<B>,
     state: &Py<PyAny>,
     info: ConnectionInfo,
+    root_path: &str,
 ) -> anyhow::Result<Py<PyAny>> {
     Python::attach(|py| -> PyResult<Py<PyAny>> {
         let scope = PyDict::new(py);
@@ -235,7 +305,7 @@ pub(crate) fn build_http_scope<B>(
             PyBytes::new(py, req.uri().query().unwrap_or_default().as_bytes()),
         )?;
         scope.set_item("headers", py_headers(py, req.headers())?)?;
-        scope.set_item("root_path", "")?;
+        scope.set_item("root_path", root_path)?;
         scope.set_item("server", (info.server.ip().to_string(), info.server.port()))?;
         if let Some(client) = info.client {
             scope.set_item("client", (client.ip().to_string(), client.port()))?;
@@ -320,7 +390,10 @@ fn make_http_endpoints(body: Bytes) -> anyhow::Result<(Py<PyAny>, Py<PyAny>, Py<
     .map_err(Into::into)
 }
 
-fn response_from_http_messages(messages: &[Py<PyAny>]) -> anyhow::Result<Response<Full<Bytes>>> {
+fn response_from_http_messages(
+    messages: &[Py<PyAny>],
+    config: &ServerConfig,
+) -> anyhow::Result<Response<Full<Bytes>>> {
     let Some(first) = messages.first() else {
         return Err(anyhow!(
             "ASGI app did not send an http.response.start message"
@@ -348,15 +421,19 @@ fn response_from_http_messages(messages: &[Py<PyAny>]) -> anyhow::Result<Respons
         }
     }
 
-    build_response(status, &headers, body)
+    build_response(status, &headers, body, config)
 }
 
 fn build_response(
     status: u16,
     headers: &[HeaderPair],
     body: Vec<u8>,
+    config: &ServerConfig,
 ) -> anyhow::Result<Response<Full<Bytes>>> {
     let mut builder = Response::builder().status(status);
+    for (name, value) in default_response_headers(config, headers)? {
+        builder = builder.header(name, value);
+    }
     for (name, value) in headers {
         builder = builder.header(name.as_slice(), value.as_slice());
     }
@@ -365,13 +442,22 @@ fn build_response(
         .context("failed to build HTTP response")
 }
 
-fn internal_server_error_response(error: &anyhow::Error) -> Response<Full<Bytes>> {
+fn internal_server_error_response(
+    error: &anyhow::Error,
+    config: &ServerConfig,
+) -> Response<Full<Bytes>> {
     let body = Bytes::from(format!("Internal Server Error\n{error:#}"));
-    Response::builder()
-        .status(StatusCode::INTERNAL_SERVER_ERROR)
-        .header("content-type", "text/plain; charset=utf-8")
-        .body(Full::from(body))
-        .expect("internal error response is valid")
+    let headers = vec![(
+        b"content-type".to_vec(),
+        b"text/plain; charset=utf-8".to_vec(),
+    )];
+    build_response(
+        StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+        &headers,
+        body.to_vec(),
+        config,
+    )
+    .expect("internal error response is valid")
 }
 
 #[pyfunction]
@@ -386,8 +472,20 @@ fn internal_server_error_response(error: &anyhow::Error) -> Response<Full<Bytes>
     ssl_keyfile=None,
     ssl_certfile=None,
     timeout_keep_alive=5,
+    timeout_notify=30,
     limit_concurrency=None,
+    limit_max_requests=None,
     backlog=2048,
+    access_log=true,
+    interface="auto",
+    http="auto",
+    ws="auto",
+    proxy_headers=true,
+    forwarded_allow_ips=None,
+    root_path="",
+    server_header=true,
+    date_header=true,
+    headers=None,
 ))]
 pub fn run(
     py: Python<'_>,
@@ -400,8 +498,20 @@ pub fn run(
     ssl_keyfile: Option<String>,
     ssl_certfile: Option<String>,
     timeout_keep_alive: u64,
+    timeout_notify: u64,
     limit_concurrency: Option<usize>,
+    limit_max_requests: Option<usize>,
     backlog: u32,
+    access_log: bool,
+    interface: &str,
+    http: &str,
+    ws: &str,
+    proxy_headers: bool,
+    forwarded_allow_ips: Option<Vec<String>>,
+    root_path: &str,
+    server_header: bool,
+    date_header: bool,
+    headers: Option<Vec<(String, String)>>,
 ) -> PyResult<()> {
     let config = ServerConfig {
         host: host.to_owned(),
@@ -412,8 +522,20 @@ pub fn run(
         ssl_keyfile,
         ssl_certfile,
         timeout_keep_alive,
+        timeout_notify,
         limit_concurrency,
+        limit_max_requests,
         backlog,
+        access_log,
+        interface: interface.to_owned(),
+        http: http.to_owned(),
+        ws: ws.to_owned(),
+        proxy_headers,
+        forwarded_allow_ips,
+        root_path: root_path.to_owned(),
+        server_header,
+        date_header,
+        headers: headers.unwrap_or_default(),
     };
     let awaitable = Server::new_internal(app, config).run(py)?;
     py.import("asyncio")?.call_method1("run", (awaitable,))?;
@@ -423,6 +545,72 @@ pub fn run(
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
+    use pyo3::types::PyDict;
+
+    #[test]
+    fn build_http_scope_carries_root_path() {
+        Python::initialize();
+        Python::attach(|py| {
+            let state = PyDict::new(py).into_any().unbind();
+            let request = Request::builder()
+                .uri("http://example.test/tenant/items?x=1")
+                .body(())
+                .unwrap();
+            let scope = build_http_scope(
+                &request,
+                &state,
+                ConnectionInfo {
+                    scheme: "http",
+                    client: Some("127.0.0.1:12345".parse().unwrap()),
+                    server: "127.0.0.1:8000".parse().unwrap(),
+                },
+                "/tenant",
+            )
+            .unwrap();
+            let scope = scope.bind(py).cast::<PyDict>().unwrap();
+            let root_path: String = scope
+                .get_item("root_path")
+                .unwrap()
+                .unwrap()
+                .extract()
+                .unwrap();
+            assert_eq!(root_path, "/tenant");
+        });
+    }
+
+    #[test]
+    fn default_response_headers_add_server_and_date() {
+        let config = ServerConfig::default();
+        let headers = default_response_headers(&config, &[]).unwrap();
+        assert!(
+            headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("server"))
+        );
+        assert!(
+            headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("date"))
+        );
+    }
+
+    #[test]
+    fn build_response_preserves_app_server_header_override() {
+        let config = ServerConfig {
+            headers: vec![(String::from("x-default"), String::from("on"))],
+            ..ServerConfig::default()
+        };
+        let response = build_response(
+            200,
+            &[(b"server".to_vec(), b"custom-app".to_vec())],
+            b"ok".to_vec(),
+            &config,
+        )
+        .unwrap();
+        let headers = response.headers();
+        assert_eq!(headers.get("server").unwrap(), "custom-app");
+        assert_eq!(headers.get("x-default").unwrap(), "on");
+    }
 
     #[test]
     #[ignore = "requires a Python asyncio integration harness"]
@@ -436,7 +624,7 @@ mod tests {
                 .call_method1(
                     "exec",
                     (
-                        "async def app(scope, receive, send):\n    message = await receive()\n    assert scope['type'] == 'http'\n    assert scope['path'] == '/hello world'\n    assert message['body'] == b'payload'\n    await send({'type': 'http.response.start', 'status': 201, 'headers': [(b'content-type', b'text/plain')]})\n    await send({'type': 'http.response.body', 'body': b'accepted', 'more_body': False})",
+                        "async def app(scope, receive, send):\n    message = await receive()\n    assert scope['type'] == 'http'\n    assert scope['path'] == '/hello world'\n    assert scope['root_path'] == '/edge'\n    assert message['body'] == b'payload'\n    await send({'type': 'http.response.start', 'status': 201, 'headers': [(b'content-type', b'text/plain')]})\n    await send({'type': 'http.response.body', 'body': b'accepted', 'more_body': False})",
                         &locals,
                     ),
                 )
@@ -456,6 +644,7 @@ mod tests {
                     client: Some("127.0.0.1:12345".parse().unwrap()),
                     server: "127.0.0.1:8000".parse().unwrap(),
                 },
+                "/edge",
             )
             .unwrap();
             let messages = runtime
@@ -465,7 +654,8 @@ mod tests {
                     Bytes::from_static(b"payload"),
                 ))
                 .unwrap();
-            let response = response_from_http_messages(&messages).unwrap();
+            let response =
+                response_from_http_messages(&messages, &ServerConfig::default()).unwrap();
             assert_eq!(response.status(), StatusCode::CREATED);
             let body = runtime
                 .block_on(response.into_body().collect())

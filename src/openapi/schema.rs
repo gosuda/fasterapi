@@ -110,7 +110,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;

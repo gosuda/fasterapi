@@ -194,7 +194,11 @@ mod tests {
     fn security_scopes_three() {
         let (sec, dep) = Security::new(
             None,
-            Some(vec!["read".to_owned(), "write".to_owned(), "admin".to_owned()]),
+            Some(vec![
+                "read".to_owned(),
+                "write".to_owned(),
+                "admin".to_owned(),
+            ]),
             false,
         );
         let scopes = sec.scopes.unwrap();
@@ -234,7 +238,13 @@ mod tests {
             let d = Depends::new(Some(func), true);
             assert!(d.dependency.is_some());
             // Call it and verify it returns 42.
-            let result: i64 = d.dependency.unwrap().call0(py).unwrap().extract(py).unwrap();
+            let result: i64 = d
+                .dependency
+                .unwrap()
+                .call0(py)
+                .unwrap()
+                .extract(py)
+                .unwrap();
             assert_eq!(result, 42);
         });
     }
@@ -268,7 +278,10 @@ mod tests {
             let d = Depends::new(None, true);
             let r = d.__repr__(py);
             assert!(r.contains("None"), "repr should contain None: {r}");
-            assert!(r.contains("True") || r.contains("true"), "repr should contain cache flag: {r}");
+            assert!(
+                r.contains("True") || r.contains("true"),
+                "repr should contain cache flag: {r}"
+            );
         });
     }
 
@@ -278,7 +291,10 @@ mod tests {
         Python::try_attach(|py| {
             let d = Depends::new(None, false);
             let r = d.__repr__(py);
-            assert!(r.contains("False") || r.contains("false"), "repr should contain False: {r}");
+            assert!(
+                r.contains("False") || r.contains("false"),
+                "repr should contain False: {r}"
+            );
         });
     }
 

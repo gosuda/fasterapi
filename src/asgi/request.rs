@@ -4,13 +4,13 @@ use parking_lot::Mutex;
 use percent_encoding::percent_decode;
 use pyo3::exceptions::{PyKeyError, PyRuntimeError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyNone, PyString};
+use pyo3::types::{PyBytes, PyDict, PyIterator, PyNone, PyString};
 
-fn py_none(py: Python<'_>) -> Py<PyAny> {
+pub(crate) fn py_none(py: Python<'_>) -> Py<PyAny> {
     PyNone::get(py).to_owned().into_any().unbind()
 }
 
-fn scope_dict<'py>(scope: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+pub(crate) fn scope_dict<'py>(scope: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
     Ok(scope.cast_exact::<PyDict>()?.clone())
 }
 
@@ -23,7 +23,19 @@ fn normalize_header_key(key: &str) -> Vec<u8> {
 }
 
 fn extract_header_pairs(obj: &Bound<'_, PyAny>) -> PyResult<Vec<(Vec<u8>, Vec<u8>)>> {
-    obj.extract::<Vec<(Vec<u8>, Vec<u8>)>>()
+    PyIterator::from_object(obj)?
+        .map(|item| {
+            let item = item?;
+            let mut pair = PyIterator::from_object(&item)?;
+            let first = pair
+                .next()
+                .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+            let second = pair
+                .next()
+                .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+            Ok((first.extract::<Vec<u8>>()?, second.extract::<Vec<u8>>()?))
+        })
+        .collect()
 }
 
 fn decode_query_component(raw: &[u8]) -> String {
@@ -35,7 +47,7 @@ fn decode_query_component(raw: &[u8]) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
-fn build_url_from_scope(scope: &Bound<'_, PyDict>) -> PyResult<String> {
+pub(crate) fn build_url_from_scope(scope: &Bound<'_, PyDict>) -> PyResult<String> {
     let scheme = match scope.get_item("scheme")? {
         Some(value) => value.extract::<String>()?,
         None => String::from("http"),
@@ -87,7 +99,7 @@ fn build_url_from_scope(scope: &Bound<'_, PyDict>) -> PyResult<String> {
     }
 }
 
-fn parse_cookies(cookie_header: &str) -> Vec<(String, String)> {
+pub(crate) fn parse_cookies(cookie_header: &str) -> Vec<(String, String)> {
     let mut parsed = Vec::new();
     for chunk in cookie_header.split(';') {
         let (key, value) = match chunk.split_once('=') {
@@ -101,7 +113,7 @@ fn parse_cookies(cookie_header: &str) -> Vec<(String, String)> {
     parsed
 }
 
-async fn await_python_awaitable(awaitable: Py<PyAny>) -> PyResult<Py<PyAny>> {
+pub(crate) async fn await_python_awaitable(awaitable: Py<PyAny>) -> PyResult<Py<PyAny>> {
     let future =
         Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone()))?;
     future.await
@@ -114,7 +126,7 @@ pub struct Headers {
 }
 
 impl Headers {
-    fn from_scope(scope: &Bound<'_, PyDict>) -> PyResult<Self> {
+    pub(crate) fn from_scope(scope: &Bound<'_, PyDict>) -> PyResult<Self> {
         let raw = match scope.get_item("headers")? {
             Some(value) => extract_header_pairs(&value)?,
             None => Vec::new(),
@@ -122,7 +134,7 @@ impl Headers {
         Ok(Self { raw })
     }
 
-    fn values_for(&self, key: &str) -> Vec<String> {
+    pub(crate) fn values_for(&self, key: &str) -> Vec<String> {
         let key = normalize_header_key(key);
         self.raw
             .iter()
@@ -163,7 +175,7 @@ impl Headers {
         }
     }
 
-    fn getlist(&self, key: &str) -> Vec<String> {
+    pub(crate) fn getlist(&self, key: &str) -> Vec<String> {
         self.values_for(key)
     }
 
@@ -209,20 +221,17 @@ pub struct QueryParams {
 }
 
 impl QueryParams {
-    fn from_bytes(query_string: &[u8]) -> Self {
+    pub(crate) fn from_bytes(query_string: &[u8]) -> Self {
         let mut params = Vec::new();
         for segment in query_string.split(|byte| *byte == b'&') {
             if segment.is_empty() {
                 continue;
             }
-            if let Some(index) = segment.iter().position(|byte| *byte == b'=') {
-                params.push((
-                    decode_query_component(&segment[..index]),
-                    decode_query_component(&segment[index + 1..]),
-                ));
-            } else {
-                params.push((decode_query_component(segment), String::new()));
-            }
+            let (key, value) = match segment.iter().position(|byte| *byte == b'=') {
+                Some(index) => (&segment[..index], &segment[index + 1..]),
+                None => (segment, &[][..]),
+            };
+            params.push((decode_query_component(key), decode_query_component(value)));
         }
         Self { params }
     }
@@ -242,12 +251,10 @@ impl QueryParams {
         match query_string {
             Some(query_string) => {
                 let query_string = query_string.bind(py);
-                if let Ok(bytes) = query_string.extract::<Vec<u8>>() {
-                    Ok(Self::from_bytes(&bytes))
+                if let Ok(raw) = query_string.extract::<Vec<u8>>() {
+                    Ok(Self::from_bytes(&raw))
                 } else {
-                    Ok(Self::from_bytes(
-                        query_string.extract::<String>()?.as_bytes(),
-                    ))
+                    Ok(Self::from_bytes(query_string.str()?.to_str()?.as_bytes()))
                 }
             }
             None => Ok(Self::default()),
@@ -267,7 +274,7 @@ impl QueryParams {
         }
     }
 
-    fn getlist(&self, key: &str) -> Vec<String> {
+    pub(crate) fn getlist(&self, key: &str) -> Vec<String> {
         self.params
             .iter()
             .filter(|(name, _)| name == key)
@@ -602,7 +609,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Request>()?;
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -1041,14 +1047,20 @@ mod tests {
 
     #[test]
     fn test_decode_query_component_already_decoded() {
-        assert_eq!(decode_query_component(b"no encoding here"), "no encoding here");
+        assert_eq!(
+            decode_query_component(b"no encoding here"),
+            "no encoding here"
+        );
     }
 
     #[test]
     fn test_parse_cookies_value_with_equals() {
         // split_once('=') should only split at the first '='
         let result = parse_cookies("token=abc=def");
-        assert_eq!(result, vec![(String::from("token"), String::from("abc=def"))]);
+        assert_eq!(
+            result,
+            vec![(String::from("token"), String::from("abc=def"))]
+        );
     }
 
     #[test]
@@ -1129,5 +1141,4 @@ mod tests {
         let keys: Vec<String> = qp.multi_items().into_iter().map(|(k, _)| k).collect();
         assert_eq!(keys, vec!["x", "y", "z"]);
     }
-
 }

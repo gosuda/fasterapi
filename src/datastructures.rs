@@ -340,7 +340,10 @@ mod pure_tests {
     #[test]
     fn url_repr_with_special_chars() {
         let url = URL::new("http://example.com/search?q=hello+world".to_owned());
-        assert_eq!(url.__repr__(), "URL('http://example.com/search?q=hello+world')");
+        assert_eq!(
+            url.__repr__(),
+            "URL('http://example.com/search?q=hello+world')"
+        );
     }
 
     #[test]
@@ -354,7 +357,6 @@ mod pure_tests {
         let url = URL::new("ftp://files.example.com".to_owned());
         assert_eq!(url.__str__(), "ftp://files.example.com");
     }
-
 }
 
 #[cfg(all(test, feature = "testing"))]
@@ -608,7 +610,10 @@ mod tests {
             let headers = PyDict::new(py);
             headers.set_item("content-type", "image/png").unwrap();
             let uf = UploadFile::new(
-                py, file.unbind(), None, None,
+                py,
+                file.unbind(),
+                None,
+                None,
                 Some(headers.into_any().unbind()),
             );
             assert_eq!(uf.content_type(py).unwrap(), Some("image/png".into()));

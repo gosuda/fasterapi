@@ -344,8 +344,16 @@ mod tests {
 
     #[test]
     fn cors_state_matches_explicit_origins_without_python() {
-        assert!(state().is_allowed_origin("https://allowed.example").unwrap());
-        assert!(!state().is_allowed_origin("https://blocked.example").unwrap());
+        assert!(
+            state()
+                .is_allowed_origin("https://allowed.example")
+                .unwrap()
+        );
+        assert!(
+            !state()
+                .is_allowed_origin("https://blocked.example")
+                .unwrap()
+        );
     }
 
     #[test]
@@ -493,7 +501,11 @@ async def app(scope, receive, send):
 
     #[test]
     fn cors_origin_matching_is_case_sensitive() {
-        assert!(!state().is_allowed_origin("HTTPS://ALLOWED.EXAMPLE").unwrap());
+        assert!(
+            !state()
+                .is_allowed_origin("HTTPS://ALLOWED.EXAMPLE")
+                .unwrap()
+        );
     }
 
     #[test]
@@ -548,7 +560,10 @@ async def app(scope, receive, send):
     fn cors_preflight_rejects_disallowed_method() {
         let request_headers = vec![
             (b"origin".to_vec(), b"https://allowed.example".to_vec()),
-            (b"access-control-request-method".to_vec(), b"DELETE".to_vec()),
+            (
+                b"access-control-request-method".to_vec(),
+                b"DELETE".to_vec(),
+            ),
         ];
         let (status, _headers, body) = state().preflight_response(&request_headers).unwrap();
         assert_eq!(status, 400);
@@ -573,7 +588,10 @@ async def app(scope, receive, send):
             (b"access-control-request-method".to_vec(), b"GET".to_vec()),
         ];
         let (_status, headers, _body) = state().preflight_response(&request_headers).unwrap();
-        assert_eq!(get_header(&headers, "access-control-max-age").as_deref(), Some("600"));
+        assert_eq!(
+            get_header(&headers, "access-control-max-age").as_deref(),
+            Some("600")
+        );
     }
 
     #[test]
@@ -622,7 +640,10 @@ async def app(scope, receive, send):
         let request_headers = vec![
             (b"origin".to_vec(), b"https://allowed.example".to_vec()),
             (b"access-control-request-method".to_vec(), b"GET".to_vec()),
-            (b"access-control-request-headers".to_vec(), b"X-Custom, X-Other".to_vec()),
+            (
+                b"access-control-request-headers".to_vec(),
+                b"X-Custom, X-Other".to_vec(),
+            ),
         ];
         let (status, headers, _body) = s.preflight_response(&request_headers).unwrap();
         assert_eq!(status, 200);
@@ -639,7 +660,8 @@ async def app(scope, receive, send):
         s.allow_credentials = false;
         let request_headers = vec![];
         let mut headers = Vec::new();
-        s.apply_simple_headers(&request_headers, "https://any.example", &mut headers).unwrap();
+        s.apply_simple_headers(&request_headers, "https://any.example", &mut headers)
+            .unwrap();
         assert_eq!(
             get_header(&headers, "access-control-allow-origin").as_deref(),
             Some("*")
@@ -665,7 +687,8 @@ async def app(scope, receive, send):
         s.expose_headers = vec![];
         let request_headers = vec![];
         let mut headers = Vec::new();
-        s.apply_simple_headers(&request_headers, "https://allowed.example", &mut headers).unwrap();
+        s.apply_simple_headers(&request_headers, "https://allowed.example", &mut headers)
+            .unwrap();
         assert!(get_header(&headers, "access-control-expose-headers").is_none());
     }
 

@@ -1,10 +1,16 @@
+pub mod authentication;
+pub mod base;
 pub mod cors;
 pub mod errors;
 pub mod gzip;
+pub mod httpsredirect;
+pub mod proxyheaders;
+pub mod sessions;
+pub mod trustedhost;
 
 use pyo3::exceptions::{PyKeyError, PyRuntimeError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList, PyTuple};
+use pyo3::types::{PyBytes, PyDict, PyIterator, PyList, PyTuple};
 
 pub(super) type HeaderPair = (Vec<u8>, Vec<u8>);
 
@@ -99,7 +105,22 @@ pub(super) fn scope_method(py: Python<'_>, scope: &Py<PyAny>) -> PyResult<String
 
 pub(super) fn scope_headers(py: Python<'_>, scope: &Py<PyAny>) -> PyResult<Vec<HeaderPair>> {
     match scope.bind(py).cast::<PyDict>()?.get_item("headers")? {
-        Some(headers) => headers.extract(),
+        Some(headers) => {
+            let iterator = PyIterator::from_object(&headers)?;
+            iterator
+                .map(|item| {
+                    let item = item?;
+                    let mut pair = PyIterator::from_object(&item)?;
+                    let name = pair
+                        .next()
+                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                    let value = pair
+                        .next()
+                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                    Ok((name.extract::<Vec<u8>>()?, value.extract::<Vec<u8>>()?))
+                })
+                .collect()
+        }
         None => Ok(Vec::new()),
     }
 }
@@ -124,7 +145,22 @@ pub(super) fn message_status(py: Python<'_>, message: &Py<PyAny>) -> PyResult<u1
 
 pub(super) fn message_headers(py: Python<'_>, message: &Py<PyAny>) -> PyResult<Vec<HeaderPair>> {
     match message.bind(py).cast::<PyDict>()?.get_item("headers")? {
-        Some(headers) => headers.extract(),
+        Some(headers) => {
+            let iterator = PyIterator::from_object(&headers)?;
+            iterator
+                .map(|item| {
+                    let item = item?;
+                    let mut pair = PyIterator::from_object(&item)?;
+                    let name = pair
+                        .next()
+                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                    let value = pair
+                        .next()
+                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                    Ok((name.extract::<Vec<u8>>()?, value.extract::<Vec<u8>>()?))
+                })
+                .collect()
+        }
         None => Ok(Vec::new()),
     }
 }
@@ -271,22 +307,20 @@ pub(super) async fn call_asgi_app(
     send: Py<PyAny>,
 ) -> PyResult<()> {
     let app = Python::attach(|py| app.clone_ref(py));
-    let fut = Python::attach(|py| {
-        let awaitable = app
-            .bind(py)
-            .call1((scope.bind(py), receive.bind(py), send.bind(py)))?;
-        pyo3_async_runtimes::tokio::into_future(awaitable)
+    let awaitable = Python::attach(|py| {
+        Ok::<Py<PyAny>, PyErr>(app.bind(py).call1((scope.bind(py), receive.bind(py), send.bind(py)))?.unbind())
     })?;
-    fut.await.map(|_| ())
+    let _ = crate::server::await_python_awaitable(awaitable).await?;
+    Ok(())
 }
 
 pub(super) async fn call_async_callable(callable: &Py<PyAny>, arg: Py<PyAny>) -> PyResult<()> {
     let callable = Python::attach(|py| callable.clone_ref(py));
-    let fut = Python::attach(|py| {
-        let awaitable = callable.bind(py).call1((arg.bind(py),))?;
-        pyo3_async_runtimes::tokio::into_future(awaitable)
+    let awaitable = Python::attach(|py| {
+        Ok::<Py<PyAny>, PyErr>(callable.bind(py).call1((arg.bind(py),))?.unbind())
     })?;
-    fut.await.map(|_| ())
+    let _ = crate::server::await_python_awaitable(awaitable).await?;
+    Ok(())
 }
 
 pub(super) async fn send_start(
@@ -332,14 +366,18 @@ pub(super) async fn replay_messages(send: &Py<PyAny>, messages: &[Py<PyAny>]) ->
 pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(parent.py(), "middleware")?;
     m.add_class::<Middleware>()?;
-    m.add_class::<cors::CORSMiddleware>()?;
-    m.add_class::<gzip::GZipMiddleware>()?;
-    m.add_class::<errors::ServerErrorMiddleware>()?;
-    m.add_class::<errors::ExceptionMiddleware>()?;
+    authentication::register(&m)?;
+    base::register(&m)?;
+    cors::register(&m)?;
+    errors::register(&m)?;
+    gzip::register(&m)?;
+    httpsredirect::register(&m)?;
+    proxyheaders::register(&m)?;
+    sessions::register(&m)?;
+    trustedhost::register(&m)?;
     parent.add_submodule(&m)?;
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -347,12 +385,19 @@ mod tests {
 
     #[test]
     fn get_header_finds_case_insensitive() {
-        let headers: Vec<HeaderPair> = vec![
-            (b"Content-Type".to_vec(), b"text/html".to_vec()),
-        ];
-        assert_eq!(get_header(&headers, "content-type").as_deref(), Some("text/html"));
-        assert_eq!(get_header(&headers, "Content-Type").as_deref(), Some("text/html"));
-        assert_eq!(get_header(&headers, "CONTENT-TYPE").as_deref(), Some("text/html"));
+        let headers: Vec<HeaderPair> = vec![(b"Content-Type".to_vec(), b"text/html".to_vec())];
+        assert_eq!(
+            get_header(&headers, "content-type").as_deref(),
+            Some("text/html")
+        );
+        assert_eq!(
+            get_header(&headers, "Content-Type").as_deref(),
+            Some("text/html")
+        );
+        assert_eq!(
+            get_header(&headers, "CONTENT-TYPE").as_deref(),
+            Some("text/html")
+        );
     }
 
     #[test]
@@ -363,9 +408,7 @@ mod tests {
 
     #[test]
     fn has_header_case_insensitive() {
-        let headers: Vec<HeaderPair> = vec![
-            (b"Accept-Encoding".to_vec(), b"gzip".to_vec()),
-        ];
+        let headers: Vec<HeaderPair> = vec![(b"Accept-Encoding".to_vec(), b"gzip".to_vec())];
         assert!(has_header(&headers, "accept-encoding"));
         assert!(has_header(&headers, "Accept-Encoding"));
         assert!(!has_header(&headers, "x-other"));
@@ -373,12 +416,13 @@ mod tests {
 
     #[test]
     fn upsert_header_replaces_existing() {
-        let mut headers: Vec<HeaderPair> = vec![
-            (b"content-type".to_vec(), b"text/html".to_vec()),
-        ];
+        let mut headers: Vec<HeaderPair> = vec![(b"content-type".to_vec(), b"text/html".to_vec())];
         upsert_header(&mut headers, "content-type", "application/json");
         assert_eq!(headers.len(), 1);
-        assert_eq!(get_header(&headers, "content-type").as_deref(), Some("application/json"));
+        assert_eq!(
+            get_header(&headers, "content-type").as_deref(),
+            Some("application/json")
+        );
     }
 
     #[test]
@@ -402,9 +446,7 @@ mod tests {
 
     #[test]
     fn remove_header_noop_when_absent() {
-        let mut headers: Vec<HeaderPair> = vec![
-            (b"Content-Type".to_vec(), b"text/html".to_vec()),
-        ];
+        let mut headers: Vec<HeaderPair> = vec![(b"Content-Type".to_vec(), b"text/html".to_vec())];
         remove_header(&mut headers, "x-missing");
         assert_eq!(headers.len(), 1);
     }
@@ -418,27 +460,24 @@ mod tests {
 
     #[test]
     fn add_vary_header_appends_to_existing() {
-        let mut headers: Vec<HeaderPair> = vec![
-            (b"vary".to_vec(), b"Accept-Encoding".to_vec()),
-        ];
+        let mut headers: Vec<HeaderPair> = vec![(b"vary".to_vec(), b"Accept-Encoding".to_vec())];
         add_vary_header(&mut headers, "Origin");
-        assert_eq!(get_header(&headers, "vary").as_deref(), Some("Accept-Encoding, Origin"));
+        assert_eq!(
+            get_header(&headers, "vary").as_deref(),
+            Some("Accept-Encoding, Origin")
+        );
     }
 
     #[test]
     fn add_vary_header_does_not_duplicate() {
-        let mut headers: Vec<HeaderPair> = vec![
-            (b"vary".to_vec(), b"Origin".to_vec()),
-        ];
+        let mut headers: Vec<HeaderPair> = vec![(b"vary".to_vec(), b"Origin".to_vec())];
         add_vary_header(&mut headers, "Origin");
         assert_eq!(get_header(&headers, "vary").as_deref(), Some("Origin"));
     }
 
     #[test]
     fn add_vary_header_dedup_is_case_insensitive() {
-        let mut headers: Vec<HeaderPair> = vec![
-            (b"vary".to_vec(), b"origin".to_vec()),
-        ];
+        let mut headers: Vec<HeaderPair> = vec![(b"vary".to_vec(), b"origin".to_vec())];
         add_vary_header(&mut headers, "Origin");
         // Should not duplicate because case-insensitive match
         assert_eq!(get_header(&headers, "vary").as_deref(), Some("origin"));

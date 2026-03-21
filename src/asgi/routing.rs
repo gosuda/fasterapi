@@ -1391,7 +1391,8 @@ mod tests {
 
     #[test]
     fn normalize_methods_mixed_case_all_dedup() {
-        let result = normalize_methods(Some(vec!["Get".into(), "get".into(), "GET".into()])).unwrap();
+        let result =
+            normalize_methods(Some(vec!["Get".into(), "get".into(), "GET".into()])).unwrap();
         assert_eq!(result, vec!["GET", "HEAD"]);
     }
 

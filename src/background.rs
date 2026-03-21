@@ -159,10 +159,10 @@ mod tests {
     fn test_call_with_kwargs() {
         Python::attach(|py| {
             py.run(c"results = []", None, None).unwrap();
-            let func = py.eval(
-                c"lambda **kw: results.append(kw['key'])",
-                None, None,
-            ).unwrap().unbind();
+            let func = py
+                .eval(c"lambda **kw: results.append(kw['key'])", None, None)
+                .unwrap()
+                .unbind();
             let kwargs = PyDict::new(py);
             kwargs.set_item("key", "value").unwrap();
 
@@ -170,8 +170,7 @@ mod tests {
             bt.add_task(func, vec![], Some(kwargs.unbind()));
             bt.__call__(py).unwrap();
 
-            let results: Vec<String> = py.eval(c"results", None, None)
-                .unwrap().extract().unwrap();
+            let results: Vec<String> = py.eval(c"results", None, None).unwrap().extract().unwrap();
             assert_eq!(results, vec!["value"]);
         });
     }
@@ -218,12 +217,17 @@ mod tests {
     #[cfg(feature = "testing")]
     fn test_async_task_execution() {
         Python::attach(|py| {
-            py.run(c"
+            py.run(
+                c"
 import asyncio
 async_results = []
 async def afn():
     async_results.append('done')
-", None, None).unwrap();
+",
+                None,
+                None,
+            )
+            .unwrap();
             let func = py.eval(c"afn", None, None).unwrap().unbind();
 
             let mut bt = BackgroundTasks::new();
@@ -231,8 +235,11 @@ async def afn():
             bt.__call__(py).unwrap();
             assert!(bt.tasks.is_empty());
 
-            let results: Vec<String> = py.eval(c"async_results", None, None)
-                .unwrap().extract().unwrap();
+            let results: Vec<String> = py
+                .eval(c"async_results", None, None)
+                .unwrap()
+                .extract()
+                .unwrap();
             assert_eq!(results, vec!["done"]);
         });
     }

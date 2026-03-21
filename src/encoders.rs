@@ -449,9 +449,17 @@ class Color(enum.Enum):
             d.set_item("owner", "Foo").unwrap();
             let inc = PySet::new(py, &["name"]).unwrap();
             let result = encode_value(
-                py, d.as_any(), Some(inc.as_any()), None,
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                d.as_any(),
+                Some(inc.as_any()),
+                None,
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 1);
             assert!(rd.get_item("name").unwrap().is_some());
@@ -467,9 +475,17 @@ class Color(enum.Enum):
             d.set_item("owner", "Foo").unwrap();
             let exc = PySet::new(py, &["owner"]).unwrap();
             let result = encode_value(
-                py, d.as_any(), None, Some(exc.as_any()),
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                d.as_any(),
+                None,
+                Some(exc.as_any()),
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 1);
             assert!(rd.get_item("name").unwrap().is_some());
@@ -483,9 +499,17 @@ class Color(enum.Enum):
             d.set_item("name", "Firulais").unwrap();
             let inc = PySet::empty(py).unwrap();
             let result = encode_value(
-                py, d.as_any(), Some(inc.as_any()), None,
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                d.as_any(),
+                Some(inc.as_any()),
+                None,
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 0);
         });
@@ -499,9 +523,17 @@ class Color(enum.Enum):
             d.set_item("owner", "Foo").unwrap();
             let exc = PySet::empty(py).unwrap();
             let result = encode_value(
-                py, d.as_any(), None, Some(exc.as_any()),
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                d.as_any(),
+                None,
+                Some(exc.as_any()),
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 2);
         });
@@ -511,10 +543,8 @@ class Color(enum.Enum):
     fn test_tuple_encoding() {
         Python::attach(|py| {
             let t = PyTuple::new(py, [10i64, 20, 30]).unwrap();
-            let result = encode_value(
-                py, t.as_any(), None, None,
-                true, false, false, false, None,
-            ).unwrap();
+            let result =
+                encode_value(py, t.as_any(), None, None, true, false, false, false, None).unwrap();
             let rl: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rl.len(), 3);
         });
@@ -524,10 +554,8 @@ class Color(enum.Enum):
     fn test_set_encoding() {
         Python::attach(|py| {
             let s = PySet::new(py, &["a"]).unwrap();
-            let result = encode_value(
-                py, s.as_any(), None, None,
-                true, false, false, false, None,
-            ).unwrap();
+            let result =
+                encode_value(py, s.as_any(), None, None, true, false, false, false, None).unwrap();
             let rl: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rl.len(), 1);
         });
@@ -542,15 +570,28 @@ class Color(enum.Enum):
             outer.set_item("owner", inner).unwrap();
             outer.set_item("pet", "Firulais").unwrap();
             let result = encode_value(
-                py, outer.as_any(), None, None,
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                outer.as_any(),
+                None,
+                None,
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 2);
             let owner = rd.get_item("owner").unwrap().unwrap();
             let owner_dict: &Bound<'_, PyDict> = owner.cast_exact().unwrap();
             assert_eq!(
-                owner_dict.get_item("name").unwrap().unwrap().extract::<String>().unwrap(),
+                owner_dict
+                    .get_item("name")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "Foo"
             );
         });
@@ -563,10 +604,8 @@ class Color(enum.Enum):
             d.set_item("a", 1).unwrap();
             d.set_item("b", py.None()).unwrap();
             d.set_item("c", "hello").unwrap();
-            let result = encode_value(
-                py, d.as_any(), None, None,
-                true, false, false, true, None,
-            ).unwrap();
+            let result =
+                encode_value(py, d.as_any(), None, None, true, false, false, true, None).unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 2);
             assert!(rd.get_item("a").unwrap().is_some());
@@ -578,8 +617,15 @@ class Color(enum.Enum):
     #[test]
     fn test_datetime_isoformat() {
         Python::attach(|py| {
-            let dt = py.eval(c"__import__('datetime').datetime(2019, 1, 1, 8, 0, 0)", None, None).unwrap();
-            let result = encode_value(py, &dt, None, None, true, false, false, false, None).unwrap();
+            let dt = py
+                .eval(
+                    c"__import__('datetime').datetime(2019, 1, 1, 8, 0, 0)",
+                    None,
+                    None,
+                )
+                .unwrap();
+            let result =
+                encode_value(py, &dt, None, None, true, false, false, false, None).unwrap();
             assert_eq!(result.extract::<String>(py).unwrap(), "2019-01-01T08:00:00");
         });
     }
@@ -587,7 +633,9 @@ class Color(enum.Enum):
     #[test]
     fn test_date_isoformat() {
         Python::attach(|py| {
-            let d = py.eval(c"__import__('datetime').date(2019, 1, 1)", None, None).unwrap();
+            let d = py
+                .eval(c"__import__('datetime').date(2019, 1, 1)", None, None)
+                .unwrap();
             let result = encode_value(py, &d, None, None, true, false, false, false, None).unwrap();
             assert_eq!(result.extract::<String>(py).unwrap(), "2019-01-01");
         });
@@ -596,19 +644,27 @@ class Color(enum.Enum):
     #[test]
     fn test_uuid_encoding() {
         Python::attach(|py| {
-            let u = py.eval(
-                c"__import__('uuid').UUID('12345678-1234-5678-1234-567812345678')",
-                None, None,
-            ).unwrap();
+            let u = py
+                .eval(
+                    c"__import__('uuid').UUID('12345678-1234-5678-1234-567812345678')",
+                    None,
+                    None,
+                )
+                .unwrap();
             let result = encode_value(py, &u, None, None, true, false, false, false, None).unwrap();
-            assert_eq!(result.extract::<String>(py).unwrap(), "12345678-1234-5678-1234-567812345678");
+            assert_eq!(
+                result.extract::<String>(py).unwrap(),
+                "12345678-1234-5678-1234-567812345678"
+            );
         });
     }
 
     #[test]
     fn test_decimal_int() {
         Python::attach(|py| {
-            let d = py.eval(c"__import__('decimal').Decimal(2)", None, None).unwrap();
+            let d = py
+                .eval(c"__import__('decimal').Decimal(2)", None, None)
+                .unwrap();
             let result = encode_value(py, &d, None, None, true, false, false, false, None).unwrap();
             assert_eq!(result.extract::<i64>(py).unwrap(), 2);
         });
@@ -617,7 +673,9 @@ class Color(enum.Enum):
     #[test]
     fn test_decimal_float() {
         Python::attach(|py| {
-            let d = py.eval(c"__import__('decimal').Decimal('1.23')", None, None).unwrap();
+            let d = py
+                .eval(c"__import__('decimal').Decimal('1.23')", None, None)
+                .unwrap();
             let result = encode_value(py, &d, None, None, true, false, false, false, None).unwrap();
             let val: f64 = result.extract(py).unwrap();
             assert!((val - 1.23).abs() < 0.001);
@@ -627,7 +685,13 @@ class Color(enum.Enum):
     #[test]
     fn test_purepath_encoding() {
         Python::attach(|py| {
-            let p = py.eval(c"__import__('pathlib').PurePosixPath('/foo/bar')", None, None).unwrap();
+            let p = py
+                .eval(
+                    c"__import__('pathlib').PurePosixPath('/foo/bar')",
+                    None,
+                    None,
+                )
+                .unwrap();
             let result = encode_value(py, &p, None, None, true, false, false, false, None).unwrap();
             assert_eq!(result.extract::<String>(py).unwrap(), "/foo/bar");
         });
@@ -642,9 +706,17 @@ class Color(enum.Enum):
             enc_dict.set_item(int_type, enc_fn).unwrap();
             let val: Bound<'_, PyAny> = 42i64.into_pyobject(py).unwrap().into_any();
             let result = encode_value(
-                py, &val, None, None,
-                true, false, false, false, Some(enc_dict.as_any()),
-            ).unwrap();
+                py,
+                &val,
+                None,
+                None,
+                true,
+                false,
+                false,
+                false,
+                Some(enc_dict.as_any()),
+            )
+            .unwrap();
             assert_eq!(result.extract::<String>(py).unwrap(), "42");
         });
     }
@@ -655,10 +727,8 @@ class Color(enum.Enum):
             let d = PyDict::new(py);
             d.set_item("_sa_instance_state", "hidden").unwrap();
             d.set_item("name", "visible").unwrap();
-            let result = encode_value(
-                py, d.as_any(), None, None,
-                true, false, false, false, None,
-            ).unwrap();
+            let result =
+                encode_value(py, d.as_any(), None, None, true, false, false, false, None).unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 1);
             assert!(rd.get_item("_sa_instance_state").unwrap().is_none());
@@ -670,10 +740,8 @@ class Color(enum.Enum):
     fn test_frozenset_encoding() {
         Python::attach(|py| {
             let fs = PyFrozenSet::new(py, &[1i64]).unwrap();
-            let result = encode_value(
-                py, fs.as_any(), None, None,
-                true, false, false, false, None,
-            ).unwrap();
+            let result =
+                encode_value(py, fs.as_any(), None, None, true, false, false, false, None).unwrap();
             let rl: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rl.len(), 1);
         });
@@ -682,7 +750,9 @@ class Color(enum.Enum):
     #[test]
     fn test_time_isoformat() {
         Python::attach(|py| {
-            let t = py.eval(c"__import__('datetime').time(12, 30, 45)", None, None).unwrap();
+            let t = py
+                .eval(c"__import__('datetime').time(12, 30, 45)", None, None)
+                .unwrap();
             let result = encode_value(py, &t, None, None, true, false, false, false, None).unwrap();
             assert_eq!(result.extract::<String>(py).unwrap(), "12:30:45");
         });
@@ -697,15 +767,28 @@ class Color(enum.Enum):
             d2.set_item("name", "b").unwrap();
             let list = PyList::new(py, [d1.as_any(), d2.as_any()]).unwrap();
             let result = encode_value(
-                py, list.as_any(), None, None,
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                list.as_any(),
+                None,
+                None,
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rl: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rl.len(), 2);
             let binding = rl.get_item(0).unwrap();
             let first: &Bound<'_, PyDict> = binding.cast_exact().unwrap();
             assert_eq!(
-                first.get_item("name").unwrap().unwrap().extract::<String>().unwrap(),
+                first
+                    .get_item("name")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "a"
             );
         });
@@ -723,9 +806,17 @@ class Color(enum.Enum):
             inc.set_item("name", true).unwrap();
             inc.set_item("age", true).unwrap();
             let result = encode_value(
-                py, d.as_any(), Some(inc.as_any()), None,
-                true, false, false, false, None,
-            ).unwrap();
+                py,
+                d.as_any(),
+                Some(inc.as_any()),
+                None,
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
             assert_eq!(rd.len(), 2);
             assert!(rd.get_item("secret").unwrap().is_none());
@@ -745,12 +836,22 @@ class Item:
 ",
                 None,
                 None,
-            ).unwrap();
-            let item = py.eval(c"Item(name='Widget', price=9.99)", None, None).unwrap();
-            let result = encode_value(py, &item, None, None, true, false, false, false, None).unwrap();
+            )
+            .unwrap();
+            let item = py
+                .eval(c"Item(name='Widget', price=9.99)", None, None)
+                .unwrap();
+            let result =
+                encode_value(py, &item, None, None, true, false, false, false, None).unwrap();
             let rd: &Bound<'_, PyDict> = result.bind(py).cast_exact().unwrap();
-            assert_eq!(rd.get_item("name").unwrap().unwrap().extract::<String>().unwrap(), "Widget");
+            assert_eq!(
+                rd.get_item("name")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "Widget"
+            );
         });
     }
-
 }

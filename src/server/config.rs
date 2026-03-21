@@ -1,6 +1,7 @@
 use pyo3::prelude::*;
 
 #[pyclass(skip_from_py_object)]
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug)]
 pub struct ServerConfig {
     #[pyo3(get, set)]
@@ -20,9 +21,33 @@ pub struct ServerConfig {
     #[pyo3(get, set)]
     pub timeout_keep_alive: u64,
     #[pyo3(get, set)]
+    pub timeout_notify: u64,
+    #[pyo3(get, set)]
     pub limit_concurrency: Option<usize>,
     #[pyo3(get, set)]
+    pub limit_max_requests: Option<usize>,
+    #[pyo3(get, set)]
     pub backlog: u32,
+    #[pyo3(get, set)]
+    pub access_log: bool,
+    #[pyo3(get, set)]
+    pub interface: String,
+    #[pyo3(get, set)]
+    pub http: String,
+    #[pyo3(get, set)]
+    pub ws: String,
+    #[pyo3(get, set)]
+    pub proxy_headers: bool,
+    #[pyo3(get, set)]
+    pub forwarded_allow_ips: Option<Vec<String>>,
+    #[pyo3(get, set)]
+    pub root_path: String,
+    #[pyo3(get, set)]
+    pub server_header: bool,
+    #[pyo3(get, set)]
+    pub date_header: bool,
+    #[pyo3(get, set)]
+    pub headers: Vec<(String, String)>,
 }
 
 impl Default for ServerConfig {
@@ -36,8 +61,20 @@ impl Default for ServerConfig {
             ssl_keyfile: None,
             ssl_certfile: None,
             timeout_keep_alive: 5,
+            timeout_notify: 30,
             limit_concurrency: None,
+            limit_max_requests: None,
             backlog: 2048,
+            access_log: true,
+            interface: String::from("auto"),
+            http: String::from("auto"),
+            ws: String::from("auto"),
+            proxy_headers: true,
+            forwarded_allow_ips: None,
+            root_path: String::new(),
+            server_header: true,
+            date_header: true,
+            headers: Vec::new(),
         }
     }
 }
@@ -54,8 +91,20 @@ impl ServerConfig {
         ssl_keyfile=None,
         ssl_certfile=None,
         timeout_keep_alive=5,
+        timeout_notify=30,
         limit_concurrency=None,
+        limit_max_requests=None,
         backlog=2048,
+        access_log=true,
+        interface="auto",
+        http="auto",
+        ws="auto",
+        proxy_headers=true,
+        forwarded_allow_ips=None,
+        root_path="",
+        server_header=true,
+        date_header=true,
+        headers=None,
     ))]
     fn new(
         host: &str,
@@ -66,8 +115,20 @@ impl ServerConfig {
         ssl_keyfile: Option<String>,
         ssl_certfile: Option<String>,
         timeout_keep_alive: u64,
+        timeout_notify: u64,
         limit_concurrency: Option<usize>,
+        limit_max_requests: Option<usize>,
         backlog: u32,
+        access_log: bool,
+        interface: &str,
+        http: &str,
+        ws: &str,
+        proxy_headers: bool,
+        forwarded_allow_ips: Option<Vec<String>>,
+        root_path: &str,
+        server_header: bool,
+        date_header: bool,
+        headers: Option<Vec<(String, String)>>,
     ) -> Self {
         Self {
             host: host.to_owned(),
@@ -78,14 +139,26 @@ impl ServerConfig {
             ssl_keyfile,
             ssl_certfile,
             timeout_keep_alive,
+            timeout_notify,
             limit_concurrency,
+            limit_max_requests,
             backlog,
+            access_log,
+            interface: interface.to_owned(),
+            http: http.to_owned(),
+            ws: ws.to_owned(),
+            proxy_headers,
+            forwarded_allow_ips,
+            root_path: root_path.to_owned(),
+            server_header,
+            date_header,
+            headers: headers.unwrap_or_default(),
         }
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "ServerConfig(host={:?}, port={}, workers={}, log_level={:?}, reload={}, ssl_keyfile={:?}, ssl_certfile={:?}, timeout_keep_alive={}, limit_concurrency={:?}, backlog={})",
+            "ServerConfig(host={:?}, port={}, workers={}, log_level={:?}, reload={}, ssl_keyfile={:?}, ssl_certfile={:?}, timeout_keep_alive={}, timeout_notify={}, limit_concurrency={:?}, limit_max_requests={:?}, backlog={}, access_log={}, interface={:?}, http={:?}, ws={:?}, proxy_headers={}, forwarded_allow_ips={:?}, root_path={:?}, server_header={}, date_header={}, headers={:?})",
             self.host,
             self.port,
             self.workers,
@@ -94,8 +167,20 @@ impl ServerConfig {
             self.ssl_keyfile,
             self.ssl_certfile,
             self.timeout_keep_alive,
+            self.timeout_notify,
             self.limit_concurrency,
+            self.limit_max_requests,
             self.backlog,
+            self.access_log,
+            self.interface,
+            self.http,
+            self.ws,
+            self.proxy_headers,
+            self.forwarded_allow_ips,
+            self.root_path,
+            self.server_header,
+            self.date_header,
+            self.headers,
         )
     }
 }
@@ -113,8 +198,20 @@ mod tests {
         assert_eq!(config.log_level, "info");
         assert!(!config.reload);
         assert_eq!(config.timeout_keep_alive, 5);
+        assert_eq!(config.timeout_notify, 30);
         assert_eq!(config.limit_concurrency, None);
+        assert_eq!(config.limit_max_requests, None);
         assert_eq!(config.backlog, 2048);
+        assert!(config.access_log);
+        assert_eq!(config.interface, "auto");
+        assert_eq!(config.http, "auto");
+        assert_eq!(config.ws, "auto");
+        assert!(config.proxy_headers);
+        assert!(config.forwarded_allow_ips.is_none());
+        assert_eq!(config.root_path, "");
+        assert!(config.server_header);
+        assert!(config.date_header);
+        assert!(config.headers.is_empty());
     }
 
     #[test]
@@ -128,8 +225,23 @@ mod tests {
             Some("key.pem".to_owned()),
             Some("cert.pem".to_owned()),
             30,
+            45,
             Some(100),
+            Some(250),
             4096,
+            false,
+            "asgi3",
+            "h11",
+            "wsproto",
+            false,
+            Some(vec!["10.0.0.1".to_owned(), "10.0.0.2".to_owned()]),
+            "/edge",
+            false,
+            false,
+            Some(vec![
+                ("x-env".to_owned(), "prod".to_owned()),
+                ("x-region".to_owned(), "iad".to_owned()),
+            ]),
         );
         assert_eq!(config.host, "0.0.0.0");
         assert_eq!(config.port, 9090);
@@ -139,8 +251,29 @@ mod tests {
         assert_eq!(config.ssl_keyfile.as_deref(), Some("key.pem"));
         assert_eq!(config.ssl_certfile.as_deref(), Some("cert.pem"));
         assert_eq!(config.timeout_keep_alive, 30);
+        assert_eq!(config.timeout_notify, 45);
         assert_eq!(config.limit_concurrency, Some(100));
+        assert_eq!(config.limit_max_requests, Some(250));
         assert_eq!(config.backlog, 4096);
+        assert!(!config.access_log);
+        assert_eq!(config.interface, "asgi3");
+        assert_eq!(config.http, "h11");
+        assert_eq!(config.ws, "wsproto");
+        assert!(!config.proxy_headers);
+        assert_eq!(
+            config.forwarded_allow_ips,
+            Some(vec!["10.0.0.1".to_owned(), "10.0.0.2".to_owned()]),
+        );
+        assert_eq!(config.root_path, "/edge");
+        assert!(!config.server_header);
+        assert!(!config.date_header);
+        assert_eq!(
+            config.headers,
+            vec![
+                ("x-env".to_owned(), "prod".to_owned()),
+                ("x-region".to_owned(), "iad".to_owned()),
+            ],
+        );
     }
 
     #[test]
@@ -151,11 +284,13 @@ mod tests {
     }
 
     #[test]
-    fn repr_contains_host_and_port() {
+    fn repr_contains_extended_fields() {
         let config = ServerConfig::default();
         let repr = config.__repr__();
         assert!(repr.contains("127.0.0.1"));
-        assert!(repr.contains("8000"));
+        assert!(repr.contains("timeout_notify=30"));
+        assert!(repr.contains("interface=\"auto\""));
+        assert!(repr.contains("server_header=true"));
         assert!(repr.starts_with("ServerConfig("));
     }
 
@@ -164,6 +299,7 @@ mod tests {
         let config = ServerConfig::default();
         let debug_str = format!("{:?}", config);
         assert!(debug_str.contains("ServerConfig"));
+        assert!(debug_str.contains("timeout_notify"));
     }
 
     #[test]
@@ -171,7 +307,42 @@ mod tests {
         let config = ServerConfig::default();
         let mut cloned = config.clone();
         cloned.port = 9999;
+        cloned.root_path = "/tenant-a".to_owned();
+        cloned.headers.push(("x-tenant".to_owned(), "a".to_owned()));
         assert_eq!(config.port, 8000);
+        assert_eq!(config.root_path, "");
+        assert!(config.headers.is_empty());
         assert_eq!(cloned.port, 9999);
+        assert_eq!(cloned.root_path, "/tenant-a");
+        assert_eq!(cloned.headers.len(), 1);
+    }
+
+    #[test]
+    fn constructor_normalizes_missing_headers() {
+        let config = ServerConfig::new(
+            "127.0.0.1",
+            8000,
+            1,
+            "info",
+            false,
+            None,
+            None,
+            5,
+            30,
+            None,
+            None,
+            2048,
+            true,
+            "auto",
+            "auto",
+            "auto",
+            true,
+            None,
+            "",
+            true,
+            true,
+            None,
+        );
+        assert!(config.headers.is_empty());
     }
 }

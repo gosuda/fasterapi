@@ -52,6 +52,7 @@ pub(crate) async fn handle_upgrade(
     req: &mut Request<Incoming>,
     state: Py<PyAny>,
     info: ConnectionInfo,
+    root_path: &str,
 ) -> anyhow::Result<Response<Full<Bytes>>> {
     let websocket_key = req
         .headers()
@@ -60,7 +61,7 @@ pub(crate) async fn handle_upgrade(
         .to_str()
         .context("invalid Sec-WebSocket-Key header")?
         .to_owned();
-    let scope = build_websocket_scope(req, &state, info)?;
+    let scope = build_websocket_scope(req, &state, info, root_path)?;
     let (receive_queue, send_queue, receive, send) = Python::attach(make_async_queue_endpoints)?;
     let connect = Python::attach(|py| -> PyResult<Py<PyAny>> {
         let message = PyDict::new(py);
@@ -114,6 +115,7 @@ fn build_websocket_scope<B>(
     req: &Request<B>,
     state: &Py<PyAny>,
     info: ConnectionInfo,
+    root_path: &str,
 ) -> anyhow::Result<Py<PyAny>> {
     Python::attach(|py| -> PyResult<Py<PyAny>> {
         let scope = PyDict::new(py);
@@ -140,7 +142,7 @@ fn build_websocket_scope<B>(
             PyBytes::new(py, req.uri().query().unwrap_or_default().as_bytes()),
         )?;
         scope.set_item("headers", py_headers(py, req.headers())?)?;
-        scope.set_item("root_path", "")?;
+        scope.set_item("root_path", root_path)?;
         scope.set_item("server", (info.server.ip().to_string(), info.server.port()))?;
         if let Some(client) = info.client {
             scope.set_item("client", (client.ip().to_string(), client.port()))?;
@@ -337,12 +339,14 @@ async fn send_outbound_message(
 ) -> anyhow::Result<bool> {
     match Python::attach(|py| message_type(py, message))?.as_str() {
         "websocket.send" => {
-            if let Some(text) = Python::attach(|py| message_text(py, message))? {
+            let text = Python::attach(|py| message_text(py, message))?;
+            let bytes = Python::attach(|py| message_bytes(py, message))?;
+            if let Some(text) = text {
                 websocket
                     .send(Message::Text(text.into()))
                     .await
                     .context("failed to send websocket text frame")?;
-            } else if let Some(bytes) = Python::attach(|py| message_bytes(py, message))? {
+            } else if let Some(bytes) = bytes {
                 websocket
                     .send(Message::Binary(bytes.into()))
                     .await

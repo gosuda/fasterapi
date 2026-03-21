@@ -632,7 +632,10 @@ mod tests {
             let result = extract_http_credentials(py, &req, true, "bearer", "Bearer")?;
             let creds = result.bind(py);
             assert_eq!(creds.getattr("scheme")?.extract::<String>()?, "Bearer");
-            assert_eq!(creds.getattr("credentials")?.extract::<String>()?, "mytoken123");
+            assert_eq!(
+                creds.getattr("credentials")?.extract::<String>()?,
+                "mytoken123"
+            );
             Ok(())
         })
         .unwrap();
@@ -700,7 +703,10 @@ mod tests {
             let req = request(py, &[("Authorization", "Bearer  mytoken ")])?;
             let result = extract_http_credentials(py, &req, true, "bearer", "Bearer")?;
             let creds = result.bind(py);
-            assert_eq!(creds.getattr("credentials")?.extract::<String>()?, "mytoken");
+            assert_eq!(
+                creds.getattr("credentials")?.extract::<String>()?,
+                "mytoken"
+            );
             Ok(())
         })
         .unwrap();

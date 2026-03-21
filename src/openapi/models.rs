@@ -784,8 +784,20 @@ mod pure_tests {
     #[test]
     fn server_with_variables_preserves_indexmap_order() {
         let mut vars = IndexMap::new();
-        vars.insert("beta".to_owned(), ServerVariable { default: "b".to_owned(), ..ServerVariable::default() });
-        vars.insert("alpha".to_owned(), ServerVariable { default: "a".to_owned(), ..ServerVariable::default() });
+        vars.insert(
+            "beta".to_owned(),
+            ServerVariable {
+                default: "b".to_owned(),
+                ..ServerVariable::default()
+            },
+        );
+        vars.insert(
+            "alpha".to_owned(),
+            ServerVariable {
+                default: "a".to_owned(),
+                ..ServerVariable::default()
+            },
+        );
         let s = Server {
             url: "https://api.example.com".to_owned(),
             variables: Some(vars),
@@ -795,12 +807,17 @@ mod pure_tests {
         let json_str = serde_json::to_string(&s).unwrap();
         let beta_pos = json_str.find("\"beta\"").expect("beta key present");
         let alpha_pos = json_str.find("\"alpha\"").expect("alpha key present");
-        assert!(beta_pos < alpha_pos, "IndexMap must preserve insertion order: beta before alpha");
+        assert!(
+            beta_pos < alpha_pos,
+            "IndexMap must preserve insertion order: beta before alpha"
+        );
     }
 
     #[test]
     fn reference_uses_dollar_ref_key() {
-        let r = Reference { reference: "#/components/schemas/Foo".to_owned() };
+        let r = Reference {
+            reference: "#/components/schemas/Foo".to_owned(),
+        };
         assert_eq!(
             serde_json::to_value(&r).unwrap(),
             json!({ "$ref": "#/components/schemas/Foo" })
@@ -837,7 +854,11 @@ mod pure_tests {
     fn schema_skip_serializing_none_fields() {
         let s = Schema::default();
         let v = serde_json::to_value(&s).unwrap();
-        assert_eq!(v, json!({}), "Default schema should serialize as empty object");
+        assert_eq!(
+            v,
+            json!({}),
+            "Default schema should serialize as empty object"
+        );
     }
 
     #[test]
@@ -858,10 +879,13 @@ mod pure_tests {
     #[test]
     fn operation_with_tags_and_responses() {
         let mut responses = IndexMap::new();
-        responses.insert("200".to_owned(), Response {
-            description: "Successful Response".to_owned(),
-            ..Response::default()
-        });
+        responses.insert(
+            "200".to_owned(),
+            Response {
+                description: "Successful Response".to_owned(),
+                ..Response::default()
+            },
+        );
         let op = Operation {
             tags: Some(vec!["items".to_owned()]),
             operation_id: Some("get_items".to_owned()),
@@ -908,7 +932,10 @@ mod pure_tests {
     #[test]
     fn components_with_schemas_map() {
         let mut schemas = IndexMap::new();
-        schemas.insert("Item".to_owned(), json!({ "type": "object", "properties": {} }));
+        schemas.insert(
+            "Item".to_owned(),
+            json!({ "type": "object", "properties": {} }),
+        );
         let c = Components {
             schemas: Some(schemas),
             ..Components::default()
@@ -948,7 +975,10 @@ mod pure_tests {
     #[test]
     fn callback_flattened_paths() {
         let mut paths = IndexMap::new();
-        paths.insert("{$request.body#/callbackUrl}".to_owned(), PathItem::default());
+        paths.insert(
+            "{$request.body#/callbackUrl}".to_owned(),
+            PathItem::default(),
+        );
         let cb = Callback { paths };
         let v = serde_json::to_value(&cb).unwrap();
         assert!(v["{$request.body#/callbackUrl}"].is_object());
@@ -971,10 +1001,21 @@ mod pure_tests {
     fn openapi_with_servers_list() {
         let spec = OpenAPI {
             openapi: "3.1.0".to_owned(),
-            info: Info { title: "API".to_owned(), version: "1.0".to_owned(), ..Info::default() },
+            info: Info {
+                title: "API".to_owned(),
+                version: "1.0".to_owned(),
+                ..Info::default()
+            },
             servers: Some(vec![
-                Server { url: "/".to_owned(), description: Some("Default".to_owned()), ..Server::default() },
-                Server { url: "https://prod.example.com".to_owned(), ..Server::default() },
+                Server {
+                    url: "/".to_owned(),
+                    description: Some("Default".to_owned()),
+                    ..Server::default()
+                },
+                Server {
+                    url: "https://prod.example.com".to_owned(),
+                    ..Server::default()
+                },
             ]),
             ..OpenAPI::default()
         };
@@ -993,7 +1034,11 @@ mod pure_tests {
         paths.insert("/middle".to_owned(), PathItem::default());
         let spec = OpenAPI {
             openapi: "3.1.0".to_owned(),
-            info: Info { title: "T".to_owned(), version: "1".to_owned(), ..Info::default() },
+            info: Info {
+                title: "T".to_owned(),
+                version: "1".to_owned(),
+                ..Info::default()
+            },
             paths: Some(paths),
             ..OpenAPI::default()
         };
@@ -1104,10 +1149,13 @@ mod pure_tests {
     #[test]
     fn request_body_serialization() {
         let mut content = IndexMap::new();
-        content.insert("application/json".to_owned(), MediaType {
-            schema_: Some(json!({"type": "object"})),
-            ..MediaType::default()
-        });
+        content.insert(
+            "application/json".to_owned(),
+            MediaType {
+                schema_: Some(json!({"type": "object"})),
+                ..MediaType::default()
+            },
+        );
         let rb = RequestBody {
             required: Some(true),
             content: Some(content),
@@ -1155,7 +1203,6 @@ mod pure_tests {
         assert!(v.get("not_schema").is_none());
         assert!(v.get("if_schema").is_none());
     }
-
 }
 
 #[cfg(all(test, feature = "testing"))]

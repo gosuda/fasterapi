@@ -826,7 +826,12 @@ mod tests {
             let globals = pyo3::types::PyDict::new(py).into_any().unbind();
             let resolved = get_typed_annotation(py, int_type, globals).unwrap();
             assert_eq!(
-                resolved.bind(py).getattr("__name__").unwrap().extract::<String>().unwrap(),
+                resolved
+                    .bind(py)
+                    .getattr("__name__")
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "int"
             );
         });
@@ -841,9 +846,11 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let module = module_from_code(
-                py, "marker_test",
+                py,
+                "marker_test",
                 "class Marker:\n    dependency = None\n    use_cache = True\n",
-            ).unwrap();
+            )
+            .unwrap();
             let marker = module.getattr("Marker").unwrap().call0().unwrap();
             assert!(is_dependency_marker(&marker).unwrap());
         });
@@ -862,10 +869,9 @@ mod tests {
     fn is_dependency_marker_rejects_partial_attrs() {
         Python::initialize();
         Python::attach(|py| {
-            let module = module_from_code(
-                py, "partial_marker",
-                "class Half:\n    dependency = None\n",
-            ).unwrap();
+            let module =
+                module_from_code(py, "partial_marker", "class Half:\n    dependency = None\n")
+                    .unwrap();
             let obj = module.getattr("Half").unwrap().call0().unwrap();
             assert!(!is_dependency_marker(&obj).unwrap());
         });
@@ -879,10 +885,9 @@ mod tests {
     fn is_field_descriptor_with_in_attr() {
         Python::initialize();
         Python::attach(|py| {
-            let module = module_from_code(
-                py, "descriptor_test",
-                "class Desc:\n    in_ = 'query'\n",
-            ).unwrap();
+            let module =
+                module_from_code(py, "descriptor_test", "class Desc:\n    in_ = 'query'\n")
+                    .unwrap();
             let desc = module.getattr("Desc").unwrap().call0().unwrap();
             assert!(is_field_descriptor(&desc).unwrap());
         });
@@ -893,9 +898,11 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let module = module_from_code(
-                py, "body_desc",
+                py,
+                "body_desc",
                 "class BodyDesc:\n    media_type = 'application/json'\n",
-            ).unwrap();
+            )
+            .unwrap();
             let desc = module.getattr("BodyDesc").unwrap().call0().unwrap();
             assert!(is_field_descriptor(&desc).unwrap());
         });
@@ -944,10 +951,7 @@ mod tests {
     fn is_scalar_annotation_tuple_of_int_is_scalar() {
         Python::initialize();
         Python::attach(|py| {
-            let module = module_from_code(
-                py, "tuple_ann",
-                "ann = tuple[int, str]\n",
-            ).unwrap();
+            let module = module_from_code(py, "tuple_ann", "ann = tuple[int, str]\n").unwrap();
             let ann = module.getattr("ann").unwrap();
             assert!(is_scalar_annotation(py, &ann).unwrap());
         });
@@ -958,10 +962,7 @@ mod tests {
         // dict[str, int] has get_origin != None, but origin is not a sequence type.
         Python::initialize();
         Python::attach(|py| {
-            let module = module_from_code(
-                py, "dict_ann",
-                "ann = dict[str, int]\n",
-            ).unwrap();
+            let module = module_from_code(py, "dict_ann", "ann = dict[str, int]\n").unwrap();
             let ann = module.getattr("ann").unwrap();
             assert!(!is_scalar_annotation(py, &ann).unwrap());
         });
@@ -1015,13 +1016,40 @@ mod tests {
         Python::attach(|py| {
             let builtins = py.import("builtins").unwrap();
             let int_type = builtins.getattr("int").unwrap().unbind();
-            let field = build_field(py, "item_id", "item_id", "path", &int_type, None, true)
-                .unwrap();
+            let field =
+                build_field(py, "item_id", "item_id", "path", &int_type, None, true).unwrap();
             let dict = field.bind(py).cast::<pyo3::types::PyDict>().unwrap();
-            assert_eq!(dict.get_item("name").unwrap().unwrap().extract::<String>().unwrap(), "item_id");
-            assert_eq!(dict.get_item("alias").unwrap().unwrap().extract::<String>().unwrap(), "item_id");
-            assert_eq!(dict.get_item("source").unwrap().unwrap().extract::<String>().unwrap(), "path");
-            assert!(dict.get_item("required").unwrap().unwrap().extract::<bool>().unwrap());
+            assert_eq!(
+                dict.get_item("name")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "item_id"
+            );
+            assert_eq!(
+                dict.get_item("alias")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "item_id"
+            );
+            assert_eq!(
+                dict.get_item("source")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "path"
+            );
+            assert!(
+                dict.get_item("required")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<bool>()
+                    .unwrap()
+            );
             assert!(dict.get_item("default").unwrap().unwrap().is_none());
         });
     }
@@ -1033,12 +1061,23 @@ mod tests {
             let builtins = py.import("builtins").unwrap();
             let str_type = builtins.getattr("str").unwrap().unbind();
             let default_val = PyString::new(py, "hello").into_any().unbind();
-            let field = build_field(py, "q", "q", "query", &str_type, Some(&default_val), false)
-                .unwrap();
+            let field =
+                build_field(py, "q", "q", "query", &str_type, Some(&default_val), false).unwrap();
             let dict = field.bind(py).cast::<pyo3::types::PyDict>().unwrap();
-            assert!(!dict.get_item("required").unwrap().unwrap().extract::<bool>().unwrap());
+            assert!(
+                !dict
+                    .get_item("required")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<bool>()
+                    .unwrap()
+            );
             assert_eq!(
-                dict.get_item("default").unwrap().unwrap().extract::<String>().unwrap(),
+                dict.get_item("default")
+                    .unwrap()
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "hello"
             );
         });
@@ -1089,16 +1128,21 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let module = module_from_code(
-                py, "sig_test",
+                py,
+                "sig_test",
                 "def greet(name: str, count: int = 1):\n    pass\n",
-            ).unwrap();
+            )
+            .unwrap();
             let func = module.getattr("greet").unwrap().unbind();
             let sig = get_typed_signature(py, func).unwrap();
             let params: Vec<String> = sig
                 .bind(py)
-                .getattr("parameters").unwrap()
-                .call_method0("keys").unwrap()
-                .try_iter().unwrap()
+                .getattr("parameters")
+                .unwrap()
+                .call_method0("keys")
+                .unwrap()
+                .try_iter()
+                .unwrap()
                 .map(|p| p.unwrap().extract::<String>().unwrap())
                 .collect();
             assert_eq!(params, vec!["name", "count"]);
@@ -1110,9 +1154,11 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let module = module_from_code(
-                py, "forward_sig",
+                py,
+                "forward_sig",
                 "class Foo:\n    pass\n\ndef bar(x: 'Foo') -> None:\n    pass\n",
-            ).unwrap();
+            )
+            .unwrap();
             let func = module.getattr("bar").unwrap().unbind();
             let sig = get_typed_signature(py, func).unwrap();
             let params = sig.bind(py).getattr("parameters").unwrap();
@@ -1120,7 +1166,10 @@ mod tests {
             let ann = x_param.getattr("annotation").unwrap();
             // Should be the class Foo, not the string "Foo".
             assert_eq!(
-                ann.getattr("__name__").unwrap().extract::<String>().unwrap(),
+                ann.getattr("__name__")
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "Foo"
             );
         });
@@ -1145,7 +1194,13 @@ mod tests {
             assert!(result.required);
             // Annotation should be `int`.
             assert_eq!(
-                result.annotation.bind(py).getattr("__name__").unwrap().extract::<String>().unwrap(),
+                result
+                    .annotation
+                    .bind(py)
+                    .getattr("__name__")
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "int"
             );
         });

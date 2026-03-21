@@ -38,7 +38,14 @@ fn extract_headers(py: Python<'_>, headers: Option<Py<PyAny>>) -> PyResult<Vec<(
         iterator
             .map(|item| {
                 let item = item?;
-                item.extract::<(String, String)>()
+                let mut pair = PyIterator::from_object(&item)?;
+                let key = pair
+                    .next()
+                    .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                let value = pair
+                    .next()
+                    .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                Ok((key.extract::<String>()?, value.extract::<String>()?))
             })
             .collect()
     }
@@ -586,7 +593,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -601,9 +607,7 @@ mod tests {
     }
 
     fn has_header(headers: &[(String, String)], name: &str) -> bool {
-        headers
-            .iter()
-            .any(|(n, _)| n.eq_ignore_ascii_case(name))
+        headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name))
     }
 
     // ── ensure_default_headers: content-length logic ────────────────────
@@ -675,7 +679,10 @@ mod tests {
     #[test]
     fn test_default_headers_adds_content_type() {
         let headers = ensure_default_headers(vec![], b"", 200, Some("application/json"));
-        assert_eq!(find_header(&headers, "content-type"), Some("application/json"));
+        assert_eq!(
+            find_header(&headers, "content-type"),
+            Some("application/json")
+        );
     }
 
     #[test]
@@ -726,7 +733,10 @@ mod tests {
         // 204 skips content-length but NOT content-type
         let headers = ensure_default_headers(vec![], b"", 204, Some("application/json"));
         assert!(!has_header(&headers, "content-length"));
-        assert_eq!(find_header(&headers, "content-type"), Some("application/json"));
+        assert_eq!(
+            find_header(&headers, "content-type"),
+            Some("application/json")
+        );
     }
 
     #[test]
@@ -735,7 +745,6 @@ mod tests {
         let headers = ensure_default_headers(vec![], &body, 200, None);
         assert_eq!(find_header(&headers, "content-length"), Some("100000"));
     }
-
 
     #[test]
     fn test_default_headers_status_101_no_content_length() {
@@ -839,14 +848,7 @@ mod tests {
     #[cfg(feature = "testing")]
     fn test_response_with_media_type() {
         Python::attach(|py| {
-            let resp = Response::new(
-                py,
-                None,
-                200,
-                None,
-                Some(String::from("text/plain")),
-                None,
-            )?;
+            let resp = Response::new(py, None, 200, None, Some(String::from("text/plain")), None)?;
             assert_eq!(resp.media_type.as_deref(), Some("text/plain"));
             Ok::<_, PyErr>(())
         })
@@ -859,15 +861,12 @@ mod tests {
         Python::attach(|py| {
             let dict = PyDict::new(py);
             dict.set_item("x-custom", "value")?;
-            let resp = Response::new(
-                py,
-                None,
-                200,
-                Some(dict.into_any().unbind()),
-                None,
-                None,
-            )?;
-            assert!(resp.headers.iter().any(|(k, v)| k == "x-custom" && v == "value"));
+            let resp = Response::new(py, None, 200, Some(dict.into_any().unbind()), None, None)?;
+            assert!(
+                resp.headers
+                    .iter()
+                    .any(|(k, v)| k == "x-custom" && v == "value")
+            );
             Ok::<_, PyErr>(())
         })
         .unwrap();

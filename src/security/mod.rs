@@ -88,13 +88,9 @@ pub(crate) fn http_exception_obj(
 ) -> PyResult<Py<PyAny>> {
     let headers = PyDict::new(py);
     headers.set_item("WWW-Authenticate", www_authenticate)?;
-    let kwargs = PyDict::new(py);
-    kwargs.set_item("status_code", status_code)?;
-    kwargs.set_item("detail", detail)?;
-    kwargs.set_item("headers", headers)?;
     Ok(py
         .get_type::<crate::exceptions::HTTPException>()
-        .call((), Some(&kwargs))?
+        .call1((status_code, detail, headers))?
         .unbind())
 }
 

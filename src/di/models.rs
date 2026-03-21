@@ -122,7 +122,10 @@ mod tests {
     #[test]
     fn format_security_scopes_single_scope() {
         let scopes = vec!["read".to_owned()];
-        assert_eq!(format_security_scopes(Some(&scopes)), Some("read".to_owned()));
+        assert_eq!(
+            format_security_scopes(Some(&scopes)),
+            Some("read".to_owned())
+        );
     }
 
     #[test]
@@ -201,13 +204,7 @@ mod tests {
 
     #[test]
     fn dependant_empty_scopes_produce_none_scopes_str() {
-        let d = Dependant::new(
-            None,
-            None,
-            None,
-            Some(vec![]),
-            true,
-        );
+        let d = Dependant::new(None, None, None, Some(vec![]), true);
         // Empty vec is stored, but scopes_str is None because format_security_scopes
         // filters out empty vecs.
         assert!(d.security_scopes.is_some());

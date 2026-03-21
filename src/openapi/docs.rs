@@ -480,7 +480,6 @@ mod tests {
         assert!(html.starts_with("<!doctype html>"));
     }
 
-
     #[test]
     fn html_safe_json_empty_string() {
         assert_eq!(html_safe_json(""), "");
@@ -548,8 +547,14 @@ mod tests {
                 py,
                 "/openapi.json".to_owned(),
                 "Test".to_owned(),
-                None, None, None, None, None, None,
-            ).unwrap();
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             assert!(html.contains(DEFAULT_SWAGGER_JS_URL));
             assert!(html.contains(DEFAULT_SWAGGER_CSS_URL));
             assert!(html.contains(DEFAULT_SWAGGER_FAVICON_URL));
@@ -567,8 +572,12 @@ mod tests {
                 "Test".to_owned(),
                 Some("https://cdn.example.com/swagger.js".to_owned()),
                 Some("https://cdn.example.com/swagger.css".to_owned()),
-                None, None, None, None,
-            ).unwrap();
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             assert!(html.contains("https://cdn.example.com/swagger.js"));
             assert!(html.contains("https://cdn.example.com/swagger.css"));
             assert!(!html.contains(DEFAULT_SWAGGER_JS_URL));
@@ -582,15 +591,21 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let init_oauth = PyDict::new(py);
-            init_oauth.set_item("appName", "Evil</script><script>alert(1)</script>").unwrap();
+            init_oauth
+                .set_item("appName", "Evil</script><script>alert(1)</script>")
+                .unwrap();
             let html = get_swagger_ui_html(
                 py,
                 "/openapi.json".to_owned(),
                 "Test".to_owned(),
-                None, None, None, None,
+                None,
+                None,
+                None,
+                None,
                 Some(init_oauth.into_any().unbind()),
                 None,
-            ).unwrap();
+            )
+            .unwrap();
             assert!(!html.contains("</script><script>"));
             assert!(html.contains("\\u003c"));
         });
@@ -602,14 +617,21 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let params = PyDict::new(py);
-            params.set_item("customKey", "<img src=x onerror=alert(1)>").unwrap();
+            params
+                .set_item("customKey", "<img src=x onerror=alert(1)>")
+                .unwrap();
             let html = get_swagger_ui_html(
                 py,
                 "/openapi.json".to_owned(),
                 "Test".to_owned(),
-                None, None, None, None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 Some(params.into_any().unbind()),
-            ).unwrap();
+            )
+            .unwrap();
             assert!(!html.contains("<img src=x onerror=alert(1)>"));
             assert!(html.contains("\\u003cimg"));
         });
@@ -624,8 +646,14 @@ mod tests {
                 py,
                 "/openapi.json".to_owned(),
                 "Test".to_owned(),
-                None, None, None, None, None, None,
-            ).unwrap();
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             assert!(!html.contains("oauth2RedirectUrl"));
         });
     }
@@ -639,10 +667,14 @@ mod tests {
                 py,
                 "/openapi.json".to_owned(),
                 "Test".to_owned(),
-                None, None, None,
+                None,
+                None,
+                None,
                 Some("/docs/redirect".to_owned()),
-                None, None,
-            ).unwrap();
+                None,
+                None,
+            )
+            .unwrap();
             assert!(html.contains("oauth2RedirectUrl: window.location.origin + '/docs/redirect'"));
         });
     }
@@ -656,10 +688,14 @@ mod tests {
                 py,
                 "/openapi.json".to_owned(),
                 "Test".to_owned(),
-                None, None,
+                None,
+                None,
                 Some("https://example.com/icon.png".to_owned()),
-                None, None, None,
-            ).unwrap();
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             assert!(html.contains("https://example.com/icon.png"));
             assert!(!html.contains(DEFAULT_SWAGGER_FAVICON_URL));
         });
@@ -674,8 +710,14 @@ mod tests {
                 py,
                 "/openapi.json".to_owned(),
                 "My Test API Title".to_owned(),
-                None, None, None, None, None, None,
-            ).unwrap();
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             assert!(html.contains("<title>My Test API Title</title>"));
         });
     }
