@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, File, UploadFile
-from fastapi.exceptions import HTTPException
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI, File, UploadFile
+from fasterapi.exceptions import HTTPException
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 

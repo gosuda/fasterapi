@@ -6,9 +6,9 @@ and that the dependency injection system properly handles them.
 
 from typing import Annotated
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Request, Response
-from fastapi.responses import JSONResponse
-from fastapi.testclient import TestClient
+from fasterapi import BackgroundTasks, Depends, FastAPI, Request, Response
+from fasterapi.responses import JSONResponse
+from fasterapi.testclient import TestClient
 
 
 def test_response_with_depends_annotated():

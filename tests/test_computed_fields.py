@@ -1,6 +1,6 @@
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -56,13 +56,7 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/Rectangle"
-                                        }
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Rectangle"}}},
                             }
                         },
                     }
@@ -74,13 +68,7 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/Rectangle"
-                                        }
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Rectangle"}}},
                             }
                         },
                     }

@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from tests.utils import needs_py310
@@ -48,11 +48,7 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Item"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             }
                         },
                     }

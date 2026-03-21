@@ -2,7 +2,7 @@ import importlib
 
 import pytest
 from dirty_equals import IsList
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from ...utils import needs_py310
@@ -15,9 +15,7 @@ from ...utils import needs_py310
     ],
 )
 def get_client(request: pytest.FixtureRequest) -> TestClient:
-    mod = importlib.import_module(
-        f"docs_src.path_operation_configuration.{request.param}"
-    )
+    mod = importlib.import_module(f"docs_src.path_operation_configuration.{request.param}")
     return TestClient(mod.app)
 
 
@@ -79,30 +77,18 @@ def test_openapi_schema(client: TestClient):
                         "summary": "Create Item",
                         "operationId": "create_item_items__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Item"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },

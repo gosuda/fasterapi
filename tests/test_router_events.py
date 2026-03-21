@@ -2,8 +2,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import pytest
-from fastapi import APIRouter, FastAPI, Request
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI, Request
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 
@@ -88,7 +88,7 @@ def test_router_events(state: State) -> None:
 
 def test_app_lifespan_state(state: State) -> None:
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         state.app_startup = True
         yield
         state.app_shutdown = True
@@ -113,19 +113,19 @@ def test_app_lifespan_state(state: State) -> None:
 
 def test_router_nested_lifespan_state(state: State) -> None:
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool], None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool]]:
         state.app_startup = True
         yield {"app": True}
         state.app_shutdown = True
 
     @asynccontextmanager
-    async def router_lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool], None]:
+    async def router_lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool]]:
         state.router_startup = True
         yield {"router": True}
         state.router_shutdown = True
 
     @asynccontextmanager
-    async def subrouter_lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool], None]:
+    async def subrouter_lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool]]:
         state.sub_router_startup = True
         yield {"sub_router": True}
         state.sub_router_shutdown = True
@@ -175,7 +175,7 @@ def test_router_nested_lifespan_state_overriding_by_parent() -> None:
     @asynccontextmanager
     async def lifespan(
         app: FastAPI,
-    ) -> AsyncGenerator[dict[str, str | bool], None]:
+    ) -> AsyncGenerator[dict[str, str | bool]]:
         yield {
             "app_specific": True,
             "overridden": "app",
@@ -184,7 +184,7 @@ def test_router_nested_lifespan_state_overriding_by_parent() -> None:
     @asynccontextmanager
     async def router_lifespan(
         app: FastAPI,
-    ) -> AsyncGenerator[dict[str, str | bool], None]:
+    ) -> AsyncGenerator[dict[str, str | bool]]:
         yield {
             "router_specific": True,
             "overridden": "router",  # should override parent
@@ -204,11 +204,11 @@ def test_router_nested_lifespan_state_overriding_by_parent() -> None:
 
 def test_merged_no_return_lifespans_return_none() -> None:
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
 
     @asynccontextmanager
-    async def router_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def router_lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
 
     router = APIRouter(lifespan=router_lifespan)
@@ -221,15 +221,15 @@ def test_merged_no_return_lifespans_return_none() -> None:
 
 def test_merged_mixed_state_lifespans() -> None:
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
 
     @asynccontextmanager
-    async def router_lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool], None]:
+    async def router_lifespan(app: FastAPI) -> AsyncGenerator[dict[str, bool]]:
         yield {"router": True}
 
     @asynccontextmanager
-    async def sub_router_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def sub_router_lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
 
     sub_router = APIRouter(lifespan=sub_router_lifespan)
@@ -269,7 +269,7 @@ def test_router_sync_generator_lifespan(state: State) -> None:
     """Test that a sync generator lifespan works via _wrap_gen_lifespan_context."""
     from collections.abc import Generator
 
-    def lifespan(app: FastAPI) -> Generator[None, None, None]:
+    def lifespan(app: FastAPI) -> Generator[None]:
         state.app_startup = True
         yield
         state.app_shutdown = True
@@ -295,7 +295,7 @@ def test_router_sync_generator_lifespan(state: State) -> None:
 def test_router_async_generator_lifespan(state: State) -> None:
     """Test that an async generator lifespan (not wrapped) works."""
 
-    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         state.app_startup = True
         yield
         state.app_shutdown = True
@@ -347,9 +347,7 @@ def test_startup_shutdown_handlers_as_parameters(state: State) -> None:
     def sub_router_shutdown() -> None:
         state.sub_router_shutdown = True
 
-    sub_router = APIRouter(
-        on_startup=[sub_router_startup], on_shutdown=[sub_router_shutdown]
-    )
+    sub_router = APIRouter(on_startup=[sub_router_startup], on_shutdown=[sub_router_shutdown])
 
     router.include_router(sub_router)
     app.include_router(router)

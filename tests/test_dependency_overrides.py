@@ -1,6 +1,6 @@
 import pytest
-from fastapi import APIRouter, Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, Depends, FastAPI
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 

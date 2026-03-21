@@ -1,5 +1,5 @@
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from .app.main import app
@@ -7,9 +7,7 @@ from .app.main import app
 client = TestClient(app)
 
 
-@pytest.mark.parametrize(
-    "path", ["/a/compute", "/a/compute/", "/b/compute", "/b/compute/"]
-)
+@pytest.mark.parametrize("path", ["/a/compute", "/a/compute/", "/b/compute", "/b/compute/"])
 def test_post(path):
     data = {"a": 2, "b": "foo"}
     response = client.post(path, json=data)
@@ -17,9 +15,7 @@ def test_post(path):
     assert data == response.json()
 
 
-@pytest.mark.parametrize(
-    "path", ["/a/compute", "/a/compute/", "/b/compute", "/b/compute/"]
-)
+@pytest.mark.parametrize("path", ["/a/compute", "/a/compute/", "/b/compute", "/b/compute/"])
 def test_post_invalid(path):
     data = {"a": "bar", "b": "foo"}
     response = client.post(path, json=data)
@@ -44,11 +40,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -57,9 +49,7 @@ def test_openapi_schema():
                         "requestBody": {
                             "content": {
                                 "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_compute_a_compute_post"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_compute_a_compute_post"}
                                 }
                             },
                             "required": True,
@@ -76,11 +66,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -89,9 +75,7 @@ def test_openapi_schema():
                         "requestBody": {
                             "content": {
                                 "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_compute_b_compute__post"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_compute_b_compute__post"}
                                 }
                             },
                             "required": True,
@@ -127,9 +111,7 @@ def test_openapi_schema():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -144,9 +126,7 @@ def test_openapi_schema():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },

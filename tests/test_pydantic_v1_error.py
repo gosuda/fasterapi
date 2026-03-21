@@ -8,8 +8,8 @@ from tests.utils import skip_module_if_py_gte_314
 if sys.version_info >= (3, 14):
     skip_module_if_py_gte_314()
 
-from fastapi import FastAPI
-from fastapi.exceptions import PydanticV1NotSupportedError
+from fasterapi import FastAPI
+from fasterapi.exceptions import PydanticV1NotSupportedError
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", UserWarning)
@@ -63,9 +63,7 @@ def test_raises_pydantic_v1_model_in_additional_responses_model() -> None:
 
     with pytest.raises(PydanticV1NotSupportedError):
 
-        @app.get(
-            "/responses", response_model=None, responses={400: {"model": ErrorModelV1}}
-        )
+        @app.get("/responses", response_model=None, responses={400: {"model": ErrorModelV1}})
         def endpoint():  # pragma: no cover
             return {"ok": True}
 

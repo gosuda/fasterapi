@@ -1,8 +1,8 @@
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -13,7 +13,7 @@ class CallableDependency:
 
 
 class CallableGenDependency:
-    def __call__(self, value: str) -> Generator[str, None, None]:
+    def __call__(self, value: str) -> Generator[str]:
         yield value
 
 
@@ -23,7 +23,7 @@ class AsyncCallableDependency:
 
 
 class AsyncCallableGenDependency:
-    async def __call__(self, value: str) -> AsyncGenerator[str, None]:
+    async def __call__(self, value: str) -> AsyncGenerator[str]:
         yield value
 
 
@@ -34,10 +34,10 @@ class MethodsDependency:
     async def asynchronous(self, value: str) -> str:
         return value
 
-    def synchronous_gen(self, value: str) -> Generator[str, None, None]:
+    def synchronous_gen(self, value: str) -> Generator[str]:
         yield value
 
-    async def asynchronous_gen(self, value: str) -> AsyncGenerator[str, None]:
+    async def asynchronous_gen(self, value: str) -> AsyncGenerator[str]:
         yield value
 
 
@@ -49,30 +49,22 @@ methods_dependency = MethodsDependency()
 
 
 @app.get("/callable-dependency-class")
-async def get_callable_dependency_class(
-    value: str, instance: CallableDependency = Depends()
-):
+async def get_callable_dependency_class(value: str, instance: CallableDependency = Depends()):
     return instance(value)
 
 
 @app.get("/callable-gen-dependency-class")
-async def get_callable_gen_dependency_class(
-    value: str, instance: CallableGenDependency = Depends()
-):
+async def get_callable_gen_dependency_class(value: str, instance: CallableGenDependency = Depends()):
     return next(instance(value))
 
 
 @app.get("/async-callable-dependency-class")
-async def get_async_callable_dependency_class(
-    value: str, instance: AsyncCallableDependency = Depends()
-):
+async def get_async_callable_dependency_class(value: str, instance: AsyncCallableDependency = Depends()):
     return await instance(value)
 
 
 @app.get("/async-callable-gen-dependency-class")
-async def get_async_callable_gen_dependency_class(
-    value: str, instance: AsyncCallableGenDependency = Depends()
-):
+async def get_async_callable_gen_dependency_class(value: str, instance: AsyncCallableGenDependency = Depends()):
     return await instance(value).__anext__()
 
 

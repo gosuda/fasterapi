@@ -1,5 +1,5 @@
-from fastapi import Depends, FastAPI, Response
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Response
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 

@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import FastAPI, Form
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Form
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -36,9 +36,7 @@ def test_openapi_schema():
                         "requestBody": {
                             "content": {
                                 "application/x-www-form-urlencoded": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_post_form_form__post"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_post_form_form__post"}
                                 }
                             },
                             "required": True,
@@ -51,11 +49,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -65,9 +59,7 @@ def test_openapi_schema():
             "components": {
                 "schemas": {
                     "Body_post_form_form__post": {
-                        "properties": {
-                            "username": {"type": "string", "title": "Username"}
-                        },
+                        "properties": {"username": {"type": "string", "title": "Username"}},
                         "type": "object",
                         "required": ["username"],
                         "title": "Body_post_form_form__post",
@@ -75,9 +67,7 @@ def test_openapi_schema():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -90,9 +80,7 @@ def test_openapi_schema():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

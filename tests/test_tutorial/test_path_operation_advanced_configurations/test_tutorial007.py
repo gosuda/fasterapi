@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -12,9 +12,7 @@ from inline_snapshot import snapshot
     ],
 )
 def get_client(request: pytest.FixtureRequest):
-    mod = importlib.import_module(
-        f"docs_src.path_operation_advanced_configuration.{request.param}"
-    )
+    mod = importlib.import_module(f"docs_src.path_operation_advanced_configuration.{request.param}")
 
     client = TestClient(mod.app)
     return client

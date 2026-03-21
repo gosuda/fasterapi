@@ -1,10 +1,10 @@
 import warnings
 
 import pytest
-from fastapi import FastAPI
-from fastapi.exceptions import FastAPIDeprecationWarning
-from fastapi.responses import ORJSONResponse, UJSONResponse
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.exceptions import FastAPIDeprecationWarning
+from fasterapi.responses import ORJSONResponse, UJSONResponse
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 

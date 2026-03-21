@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -21,14 +21,10 @@ def test_stream_all_items(client: TestClient):
     response = client.get("/items/stream")
     assert response.status_code == 200, response.text
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
 
-    id_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("id: ")
-    ]
+    id_lines = [line for line in response.text.strip().split("\n") if line.startswith("id: ")]
     assert id_lines == ["id: 0", "id: 1", "id: 2"]
 
 
@@ -39,14 +35,10 @@ def test_resume_from_last_event_id(client: TestClient):
     )
     assert response.status_code == 200, response.text
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 2
 
-    id_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("id: ")
-    ]
+    id_lines = [line for line in response.text.strip().split("\n") if line.startswith("id: ")]
     assert id_lines == ["id: 1", "id: 2"]
 
 
@@ -57,14 +49,10 @@ def test_resume_from_last_item(client: TestClient):
     )
     assert response.status_code == 200, response.text
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 1
 
-    id_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("id: ")
-    ]
+    id_lines = [line for line in response.text.strip().split("\n") if line.startswith("id: ")]
     assert id_lines == ["id: 2"]
 
 
@@ -114,11 +102,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -130,9 +114,7 @@ def test_openapi_schema(client: TestClient):
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -143,9 +125,7 @@ def test_openapi_schema(client: TestClient):
                     "ValidationError": {
                         "properties": {
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

@@ -1,5 +1,5 @@
 import pytest
-from fastapi import APIRouter
+from fasterapi import APIRouter
 
 
 def test_router_circular_import():

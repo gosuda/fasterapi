@@ -4,7 +4,7 @@ import sys
 import unittest
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 MOD_NAME = "docs_src.debugging.tutorial001_py310"
@@ -37,9 +37,7 @@ def test_uvicorn_run_called_when_run_as_main():  # Just for coverage
     with unittest.mock.patch("uvicorn.run") as uvicorn_run_mock:
         runpy.run_module(MOD_NAME, run_name="__main__")
 
-    uvicorn_run_mock.assert_called_once_with(
-        unittest.mock.ANY, host="0.0.0.0", port=8000
-    )
+    uvicorn_run_mock.assert_called_once_with(unittest.mock.ANY, host="0.0.0.0", port=8000)
 
 
 def test_openapi_schema(client: TestClient):

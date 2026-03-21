@@ -4,8 +4,8 @@ don't accumulate duplicate $ref entries in anyOf arrays.
 See https://github.com/fastapi/fastapi/pull/14463
 """
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 

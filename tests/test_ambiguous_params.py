@@ -1,17 +1,15 @@
 from typing import Annotated
 
 import pytest
-from fastapi import Depends, FastAPI, Path
-from fastapi.param_functions import Query
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Path
+from fasterapi.param_functions import Query
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
 
 def test_no_annotated_defaults():
-    with pytest.raises(
-        AssertionError, match="Path parameters cannot have a default value"
-    ):
+    with pytest.raises(AssertionError, match="Path parameters cannot have a default value"):
 
         @app.get("/items/{item_id}/")
         async def get_item(item_id: Annotated[int, Path(default=1)]):
@@ -20,8 +18,7 @@ def test_no_annotated_defaults():
     with pytest.raises(
         AssertionError,
         match=(
-            "`Query` default value cannot be set in `Annotated` for 'item_id'. Set the"
-            " default value with `=` instead."
+            "`Query` default value cannot be set in `Annotated` for 'item_id'. Set the default value with `=` instead."
         ),
     ):
 
@@ -40,10 +37,7 @@ def test_multiple_annotations():
 
     with pytest.raises(
         AssertionError,
-        match=(
-            "Cannot specify `Depends` in `Annotated` and default value"
-            " together for 'foo'"
-        ),
+        match=("Cannot specify `Depends` in `Annotated` and default value together for 'foo'"),
     ):
 
         @app.get("/")
@@ -53,8 +47,7 @@ def test_multiple_annotations():
     with pytest.raises(
         AssertionError,
         match=(
-            "Cannot specify a FastAPI annotation in `Annotated` and `Depends` as a"
-            " default value together for 'foo'"
+            "Cannot specify a FastAPI annotation in `Annotated` and `Depends` as a default value together for 'foo'"
         ),
     ):
 

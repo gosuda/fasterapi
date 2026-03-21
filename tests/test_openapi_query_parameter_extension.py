@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -81,11 +81,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -101,9 +97,7 @@ def test_openapi():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -115,9 +109,7 @@ def test_openapi():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

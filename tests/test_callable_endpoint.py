@@ -1,7 +1,7 @@
 from functools import partial
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 
 
 def main(some_arg, q: str | None = None):

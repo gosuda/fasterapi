@@ -1,16 +1,16 @@
-from fastapi import FastAPI, UploadFile
-from fastapi._compat import (
+from fasterapi import FastAPI, UploadFile
+from fasterapi._compat import (
     Undefined,
     is_uploadfile_sequence_annotation,
 )
-from fastapi._compat.shared import is_bytes_sequence_annotation
-from fastapi.testclient import TestClient
+from fasterapi._compat.shared import is_bytes_sequence_annotation
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 from pydantic.fields import FieldInfo
 
 
 def test_model_field_default_required():
-    from fastapi._compat import v2
+    from fasterapi._compat import v2
 
     # For coverage
     field_info = FieldInfo(annotation=str)
@@ -70,9 +70,7 @@ def test_propagates_pydantic2_model_config():
         "embedded_value": None,
     }
 
-    response2 = client.post(
-        "/", json={"value": "foo", "embedded_model": {"value": "bar"}}
-    )
+    response2 = client.post("/", json={"value": "foo", "embedded_model": {"value": "bar"}})
     assert response2.status_code == 200, response2.text
     assert response2.json() == {
         "value": "foo",
@@ -98,7 +96,7 @@ def test_is_uploadfile_sequence_annotation():
 
 def test_serialize_sequence_value_with_optional_list():
     """Test that serialize_sequence_value handles optional lists correctly."""
-    from fastapi._compat import v2
+    from fasterapi._compat import v2
 
     field_info = FieldInfo(annotation=list[str] | None)
     field = v2.ModelField(name="items", field_info=field_info)
@@ -109,7 +107,7 @@ def test_serialize_sequence_value_with_optional_list():
 
 def test_serialize_sequence_value_with_optional_list_pipe_union():
     """Test that serialize_sequence_value handles optional lists correctly (with new syntax)."""
-    from fastapi._compat import v2
+    from fasterapi._compat import v2
 
     field_info = FieldInfo(annotation=list[str] | None)
     field = v2.ModelField(name="items", field_info=field_info)
@@ -122,7 +120,7 @@ def test_serialize_sequence_value_with_none_first_in_union():
     """Test that serialize_sequence_value handles Union[None, List[...]] correctly."""
     from typing import Union
 
-    from fastapi._compat import v2
+    from fasterapi._compat import v2
 
     # Use Union[None, list[str]] to ensure None comes first in the union args
     field_info = FieldInfo(annotation=Union[None, list[str]])  # noqa: UP007

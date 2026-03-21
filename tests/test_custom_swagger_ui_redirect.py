@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 
 swagger_ui_oauth2_redirect_url = "/docs/redirect"
 
@@ -20,10 +20,7 @@ def test_swagger_ui():
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     assert "swagger-ui-dist" in response.text
     print(client.base_url)
-    assert (
-        f"oauth2RedirectUrl: window.location.origin + '{swagger_ui_oauth2_redirect_url}'"
-        in response.text
-    )
+    assert f"oauth2RedirectUrl: window.location.origin + '{swagger_ui_oauth2_redirect_url}'" in response.text
 
 
 def test_swagger_ui_oauth2_redirect():

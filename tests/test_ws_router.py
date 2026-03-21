@@ -1,7 +1,7 @@
 import functools
 
 import pytest
-from fastapi import (
+from fasterapi import (
     APIRouter,
     Depends,
     FastAPI,
@@ -10,8 +10,8 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from fastapi.middleware import Middleware
-from fastapi.testclient import TestClient
+from fasterapi.middleware import Middleware
+from fasterapi.testclient import TestClient
 
 router = APIRouter()
 prefix_router = APIRouter()
@@ -60,9 +60,7 @@ async def ws_dependency():
 
 
 @router.websocket("/router-ws-depends/")
-async def router_ws_decorator_depends(
-    websocket: WebSocket, data=Depends(ws_dependency)
-):
+async def router_ws_decorator_depends(websocket: WebSocket, data=Depends(ws_dependency)):
     await websocket.accept()
     await websocket.send_text(data)
     await websocket.close()
@@ -89,9 +87,7 @@ async def ws_dependency_validate(x_missing: str = Header()):
 
 
 @router.websocket("/depends-validate/")
-async def router_ws_depends_validate(
-    websocket: WebSocket, data=Depends(ws_dependency_validate)
-):
+async def router_ws_depends_validate(websocket: WebSocket, data=Depends(ws_dependency_validate)):
     pass  # pragma: no cover
 
 
@@ -158,16 +154,14 @@ def test_router_ws_depends():
 
 def test_router_ws_depends_with_override():
     client = TestClient(app)
-    app.dependency_overrides[ws_dependency] = lambda: "Override"  # noqa: E731
+    app.dependency_overrides[ws_dependency] = lambda: "Override"
     with client.websocket_connect("/router-ws-depends/") as websocket:
         assert websocket.receive_text() == "Override"
 
 
 def test_router_with_params():
     client = TestClient(app)
-    with client.websocket_connect(
-        "/router/path/to/file?queryparam=a_query_param"
-    ) as websocket:
+    with client.websocket_connect("/router/path/to/file?queryparam=a_query_param") as websocket:
         data = websocket.receive_text()
         assert data == "path/to/file"
         data = websocket.receive_text()
@@ -179,9 +173,8 @@ def test_wrong_uri():
     Verify that a websocket connection to a non-existent endpoing returns in a shutdown
     """
     client = TestClient(app)
-    with pytest.raises(WebSocketDisconnect) as e:
-        with client.websocket_connect("/no-router/"):
-            pass  # pragma: no cover
+    with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect("/no-router/"):
+        pass  # pragma: no cover
     assert e.value.code == status.WS_1000_NORMAL_CLOSURE
 
 
@@ -224,9 +217,8 @@ def test_depend_validation():
     myapp = make_app(middleware=[Middleware(catcher)])
 
     client = TestClient(myapp)
-    with pytest.raises(WebSocketDisconnect) as e:
-        with client.websocket_connect("/depends-validate/"):
-            pass  # pragma: no cover
+    with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect("/depends-validate/"):
+        pass  # pragma: no cover
     # the validation error does produce a close message
     assert e.value.code == status.WS_1008_POLICY_VIOLATION
     # and no error is leaked
@@ -247,9 +239,8 @@ def test_depend_err_middleware():
 
     myapp = make_app(middleware=[Middleware(errorhandler)])
     client = TestClient(myapp)
-    with pytest.raises(WebSocketDisconnect) as e:
-        with client.websocket_connect("/depends-err/"):
-            pass  # pragma: no cover
+    with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect("/depends-err/"):
+        pass  # pragma: no cover
     assert e.value.code == status.WS_1006_ABNORMAL_CLOSURE
     assert "NotImplementedError" in e.value.reason
 
@@ -264,8 +255,7 @@ def test_depend_err_handler():
 
     myapp = make_app(exception_handlers={CustomError: custom_handler})
     client = TestClient(myapp)
-    with pytest.raises(WebSocketDisconnect) as e:
-        with client.websocket_connect("/custom_error/"):
-            pass  # pragma: no cover
+    with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect("/custom_error/"):
+        pass  # pragma: no cover
     assert e.value.code == 1002
     assert "foo" in e.value.reason

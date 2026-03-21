@@ -1,5 +1,5 @@
-from fastapi import Body, Cookie, FastAPI, Header, Path, Query
-from fastapi.testclient import TestClient
+from fasterapi import Body, Cookie, FastAPI, Header, Path, Query
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -156,23 +156,15 @@ def test_openapi_schema():
                                 "application/json": {
                                     "schema": {
                                         "$ref": "#/components/schemas/Item",
-                                        "examples": [
-                                            {"data": "Data in Body examples, example1"}
-                                        ],
+                                        "examples": [{"data": "Data in Body examples, example1"}],
                                     },
                                     "examples": {
                                         "Example One": {
                                             "summary": "Example One Summary",
                                             "description": "Example One Description",
-                                            "value": {
-                                                "data": "Data in Body examples, example1"
-                                            },
+                                            "value": {"data": "Data in Body examples, example1"},
                                         },
-                                        "Example Two": {
-                                            "value": {
-                                                "data": "Data in Body examples, example2"
-                                            }
-                                        },
+                                        "Example Two": {"value": {"data": "Data in Body examples, example2"}},
                                     },
                                 }
                             },
@@ -186,11 +178,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -231,11 +219,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -276,11 +260,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -321,11 +301,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -366,11 +342,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -382,9 +354,7 @@ def test_openapi_schema():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -403,9 +373,7 @@ def test_openapi_schema():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

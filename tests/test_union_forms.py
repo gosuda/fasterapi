@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import FastAPI, Form
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Form
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -27,23 +27,15 @@ client = TestClient(app)
 
 
 def test_post_user_form():
-    response = client.post(
-        "/form-union/", data={"name": "John Doe", "email": "john@example.com"}
-    )
+    response = client.post("/form-union/", data={"name": "John Doe", "email": "john@example.com"})
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "received": {"name": "John Doe", "email": "john@example.com"}
-    }
+    assert response.json() == {"received": {"name": "John Doe", "email": "john@example.com"}}
 
 
 def test_post_company_form():
-    response = client.post(
-        "/form-union/", data={"company_name": "Tech Corp", "industry": "Technology"}
-    )
+    response = client.post("/form-union/", data={"company_name": "Tech Corp", "industry": "Technology"})
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "received": {"company_name": "Tech Corp", "industry": "Technology"}
-    }
+    assert response.json() == {"received": {"company_name": "Tech Corp", "industry": "Technology"}}
 
 
 def test_invalid_form_data():
@@ -77,9 +69,7 @@ def test_openapi_schema():
                                     "schema": {
                                         "anyOf": [
                                             {"$ref": "#/components/schemas/UserForm"},
-                                            {
-                                                "$ref": "#/components/schemas/CompanyForm"
-                                            },
+                                            {"$ref": "#/components/schemas/CompanyForm"},
                                         ],
                                         "title": "Data",
                                     }
@@ -95,11 +85,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -120,9 +106,7 @@ def test_openapi_schema():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -144,9 +128,7 @@ def test_openapi_schema():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

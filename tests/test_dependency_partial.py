@@ -3,8 +3,8 @@ from functools import partial
 from typing import Annotated
 
 import pytest
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -17,11 +17,11 @@ async def async_function_dependency(value: str) -> str:
     return value
 
 
-def gen_dependency(value: str) -> Generator[str, None, None]:
+def gen_dependency(value: str) -> Generator[str]:
     yield value
 
 
-async def async_gen_dependency(value: str) -> AsyncGenerator[str, None]:
+async def async_gen_dependency(value: str) -> AsyncGenerator[str]:
     yield value
 
 
@@ -31,7 +31,7 @@ class CallableDependency:
 
 
 class CallableGenDependency:
-    def __call__(self, value: str) -> Generator[str, None, None]:
+    def __call__(self, value: str) -> Generator[str]:
         yield value
 
 
@@ -41,7 +41,7 @@ class AsyncCallableDependency:
 
 
 class AsyncCallableGenDependency:
-    async def __call__(self, value: str) -> AsyncGenerator[str, None]:
+    async def __call__(self, value: str) -> AsyncGenerator[str]:
         yield value
 
 
@@ -52,10 +52,10 @@ class MethodsDependency:
     async def asynchronous(self, value: str) -> str:
         return value
 
-    def synchronous_gen(self, value: str) -> Generator[str, None, None]:
+    def synchronous_gen(self, value: str) -> Generator[str]:
         yield value
 
-    async def asynchronous_gen(self, value: str) -> AsyncGenerator[str, None]:
+    async def asynchronous_gen(self, value: str) -> AsyncGenerator[str]:
         yield value
 
 
@@ -68,9 +68,7 @@ methods_dependency = MethodsDependency()
 
 @app.get("/partial-function-dependency")
 async def get_partial_function_dependency(
-    value: Annotated[
-        str, Depends(partial(function_dependency, "partial-function-dependency"))
-    ],
+    value: Annotated[str, Depends(partial(function_dependency, "partial-function-dependency"))],
 ) -> str:
     return value
 
@@ -79,9 +77,7 @@ async def get_partial_function_dependency(
 async def get_partial_async_function_dependency(
     value: Annotated[
         str,
-        Depends(
-            partial(async_function_dependency, "partial-async-function-dependency")
-        ),
+        Depends(partial(async_function_dependency, "partial-async-function-dependency")),
     ],
 ) -> str:
     return value
@@ -96,18 +92,14 @@ async def get_partial_gen_dependency(
 
 @app.get("/partial-async-gen-dependency")
 async def get_partial_async_gen_dependency(
-    value: Annotated[
-        str, Depends(partial(async_gen_dependency, "partial-async-gen-dependency"))
-    ],
+    value: Annotated[str, Depends(partial(async_gen_dependency, "partial-async-gen-dependency"))],
 ) -> str:
     return value
 
 
 @app.get("/partial-callable-dependency")
 async def get_partial_callable_dependency(
-    value: Annotated[
-        str, Depends(partial(callable_dependency, "partial-callable-dependency"))
-    ],
+    value: Annotated[str, Depends(partial(callable_dependency, "partial-callable-dependency"))],
 ) -> str:
     return value
 
@@ -126,9 +118,7 @@ async def get_partial_callable_gen_dependency(
 async def get_partial_async_callable_dependency(
     value: Annotated[
         str,
-        Depends(
-            partial(async_callable_dependency, "partial-async-callable-dependency")
-        ),
+        Depends(partial(async_callable_dependency, "partial-async-callable-dependency")),
     ],
 ) -> str:
     return value
@@ -138,11 +128,7 @@ async def get_partial_async_callable_dependency(
 async def get_partial_async_callable_gen_dependency(
     value: Annotated[
         str,
-        Depends(
-            partial(
-                async_callable_gen_dependency, "partial-async-callable-gen-dependency"
-            )
-        ),
+        Depends(partial(async_callable_gen_dependency, "partial-async-callable-gen-dependency")),
     ],
 ) -> str:
     return value
@@ -152,11 +138,7 @@ async def get_partial_async_callable_gen_dependency(
 async def get_partial_synchronous_method_dependency(
     value: Annotated[
         str,
-        Depends(
-            partial(
-                methods_dependency.synchronous, "partial-synchronous-method-dependency"
-            )
-        ),
+        Depends(partial(methods_dependency.synchronous, "partial-synchronous-method-dependency")),
     ],
 ) -> str:
     return value

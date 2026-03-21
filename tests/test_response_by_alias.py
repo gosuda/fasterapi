@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -149,11 +149,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Model"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Model"}}},
                             }
                         },
                     }
@@ -165,11 +161,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Model"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Model"}}},
                             }
                         },
                     }
@@ -186,9 +178,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response Read List List Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Model"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Model"},
                                         }
                                     }
                                 },
@@ -203,11 +193,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Model"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Model"}}},
                             }
                         },
                     }
@@ -219,11 +205,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Model"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Model"}}},
                             }
                         },
                     }
@@ -240,9 +222,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response By Alias List By Alias List Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Model"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Model"},
                                         }
                                     }
                                 },
@@ -258,11 +238,7 @@ def test_openapi_schema():
                             "200": {
                                 "description": "Successful Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ModelNoAlias"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ModelNoAlias"}}
                                 },
                             }
                         },
@@ -276,11 +252,7 @@ def test_openapi_schema():
                             "200": {
                                 "description": "Successful Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ModelNoAlias"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ModelNoAlias"}}
                                 },
                             }
                         },
@@ -298,9 +270,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response No Alias List No Alias List Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/ModelNoAlias"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/ModelNoAlias"},
                                         }
                                     }
                                 },

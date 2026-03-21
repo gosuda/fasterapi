@@ -1,13 +1,11 @@
-from fastapi import FastAPI, Security
-from fastapi.security import OAuth2AuthorizationCodeBearer
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Security
+from fasterapi.security import OAuth2AuthorizationCodeBearer
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
 
-oauth2_scheme = OAuth2AuthorizationCodeBearer(
-    authorizationUrl="authorize", tokenUrl="token", auto_error=True
-)
+oauth2_scheme = OAuth2AuthorizationCodeBearer(authorizationUrl="authorize", tokenUrl="token", auto_error=True)
 
 
 @app.get("/items/")

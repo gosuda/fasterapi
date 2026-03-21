@@ -2,7 +2,7 @@ import importlib
 import json
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -58,9 +58,7 @@ def test_openapi_schema(client: TestClient):
                                 "description": "Successful Response",
                                 "content": {
                                     "application/jsonl": {
-                                        "itemSchema": {
-                                            "$ref": "#/components/schemas/Item"
-                                        },
+                                        "itemSchema": {"$ref": "#/components/schemas/Item"},
                                     }
                                 },
                             }
@@ -76,9 +74,7 @@ def test_openapi_schema(client: TestClient):
                                 "description": "Successful Response",
                                 "content": {
                                     "application/jsonl": {
-                                        "itemSchema": {
-                                            "$ref": "#/components/schemas/Item"
-                                        },
+                                        "itemSchema": {"$ref": "#/components/schemas/Item"},
                                     }
                                 },
                             }

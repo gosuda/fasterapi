@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import Depends, FastAPI, Security
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Security
+from fasterapi.testclient import TestClient
 
 
 @pytest.fixture(name="call_counter")
@@ -36,9 +36,7 @@ def client_fixture(app: FastAPI):
     return TestClient(app)
 
 
-def test_security_scopes_dependency_called_once(
-    client: TestClient, call_counter: dict[str, int]
-):
+def test_security_scopes_dependency_called_once(client: TestClient, call_counter: dict[str, int]):
     response = client.get("/")
 
     assert response.status_code == 200

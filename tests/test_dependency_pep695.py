@@ -1,24 +1,21 @@
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
-from typing_extensions import TypeAliasType
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 
 
 async def some_value() -> int:
     return 123
 
 
-DependedValue = TypeAliasType(
-    "DependedValue", Annotated[int, Depends(some_value)], type_params=()
-)
+type DependedValue = Annotated[int, Depends(some_value)]
 
 
 def test_pep695_type_dependencies():
     app = FastAPI()
 
     @app.get("/")
-    async def get_with_dep(value: DependedValue) -> str:  # noqa
+    async def get_with_dep(value: DependedValue) -> str:
         return f"value: {value}"
 
     client = TestClient(app)

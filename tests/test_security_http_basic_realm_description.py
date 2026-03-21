@@ -1,8 +1,8 @@
 from base64 import b64encode
 
-from fastapi import FastAPI, Security
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Security
+from fasterapi.security import HTTPBasic, HTTPBasicCredentials
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -32,9 +32,7 @@ def test_security_http_basic_no_credentials():
 
 
 def test_security_http_basic_invalid_credentials():
-    response = client.get(
-        "/users/me", headers={"Authorization": "Basic notabase64token"}
-    )
+    response = client.get("/users/me", headers={"Authorization": "Basic notabase64token"})
     assert response.status_code == 401, response.text
     assert response.headers["WWW-Authenticate"] == 'Basic realm="simple"'
     assert response.json() == {"detail": "Not authenticated"}

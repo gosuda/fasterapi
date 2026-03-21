@@ -2,12 +2,8 @@ import sys
 
 import pytest
 
-needs_py310 = pytest.mark.skipif(
-    sys.version_info < (3, 10), reason="requires python3.10+"
-)
-needs_py314 = pytest.mark.skipif(
-    sys.version_info < (3, 14), reason="requires python3.14+"
-)
+needs_py310 = pytest.mark.skipif(sys.version_info < (3, 10), reason="requires python3.10+")
+needs_py314 = pytest.mark.skipif(sys.version_info < (3, 14), reason="requires python3.14+")
 
 workdir_lock = pytest.mark.xdist_group("workdir_lock")
 

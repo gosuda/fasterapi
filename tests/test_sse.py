@@ -2,12 +2,12 @@ import asyncio
 import time
 from collections.abc import AsyncIterable, Iterable
 
-import fastapi.routing
+import fasterapi.routing
 import pytest
-from fastapi import APIRouter, FastAPI
-from fastapi.responses import EventSourceResponse
-from fastapi.sse import ServerSentEvent
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI
+from fasterapi.responses import EventSourceResponse
+from fasterapi.sse import ServerSentEvent
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 
@@ -116,14 +116,8 @@ def test_async_generator_with_model(client: TestClient):
     data_lines = [line for line in lines if line.startswith("data: ")]
     assert len(data_lines) == 3
     assert '"name":"Plumbus"' in data_lines[0] or '"name": "Plumbus"' in data_lines[0]
-    assert (
-        '"name":"Portal Gun"' in data_lines[1]
-        or '"name": "Portal Gun"' in data_lines[1]
-    )
-    assert (
-        '"name":"Meeseeks Box"' in data_lines[2]
-        or '"name": "Meeseeks Box"' in data_lines[2]
-    )
+    assert '"name":"Portal Gun"' in data_lines[1] or '"name": "Portal Gun"' in data_lines[1]
+    assert '"name":"Meeseeks Box"' in data_lines[2] or '"name": "Meeseeks Box"' in data_lines[2]
 
 
 def test_sync_generator_with_model(client: TestClient):
@@ -131,9 +125,7 @@ def test_sync_generator_with_model(client: TestClient):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
 
 
@@ -142,9 +134,7 @@ def test_async_generator_no_annotation(client: TestClient):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
 
 
@@ -153,18 +143,14 @@ def test_sync_generator_no_annotation(client: TestClient):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
 
 
 def test_dict_items(client: TestClient):
     response = client.get("/items/stream-dict")
     assert response.status_code == 200
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
     assert '"name"' in data_lines[0]
 
@@ -174,9 +160,7 @@ def test_post_method_sse(client: TestClient):
     response = client.post("/items/stream-post")
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
 
 
@@ -259,9 +243,7 @@ def test_sse_on_router_included_in_app(client: TestClient):
     response = client.get("/api/events")
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 2
 
 
@@ -288,7 +270,7 @@ def slow_sync_stream():
 
 
 def test_keepalive_ping_async(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(fastapi.routing, "_PING_INTERVAL", 0.05)
+    monkeypatch.setattr(fasterapi.routing, "_PING_INTERVAL", 0.05)
     with TestClient(keepalive_app) as c:
         response = c.get("/slow-async")
     assert response.status_code == 200
@@ -300,7 +282,7 @@ def test_keepalive_ping_async(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_keepalive_ping_sync(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(fastapi.routing, "_PING_INTERVAL", 0.05)
+    monkeypatch.setattr(fasterapi.routing, "_PING_INTERVAL", 0.05)
     with TestClient(keepalive_app) as c:
         response = c.get("/slow-sync")
     assert response.status_code == 200

@@ -1,5 +1,5 @@
-from fastapi import APIRouter, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel, HttpUrl
 
@@ -25,9 +25,7 @@ class InvoiceEventReceived(BaseModel):
 invoices_callback_router = APIRouter()
 
 
-@invoices_callback_router.post(
-    "{$callback_url}/invoices/{$request.body.id}", response_model=InvoiceEventReceived
-)
+@invoices_callback_router.post("{$callback_url}/invoices/{$request.body.id}", response_model=InvoiceEventReceived)
 def invoice_notification(body: InvoiceEvent):
     pass  # pragma: nocover
 
@@ -75,9 +73,7 @@ client = TestClient(app)
 
 
 def test_get():
-    response = client.post(
-        "/invoices/", json={"id": "fooinvoice", "customer": "John", "total": 5.3}
-    )
+    response = client.post("/invoices/", json={"id": "fooinvoice", "customer": "John", "total": 5.3})
     assert response.status_code == 200, response.text
     assert response.json() == {"msg": "Invoice received"}
 
@@ -115,13 +111,7 @@ def test_openapi_schema():
                                 }
                             ],
                             "requestBody": {
-                                "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/Invoice"
-                                        }
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Invoice"}}},
                                 "required": True,
                             },
                             "responses": {
@@ -133,9 +123,7 @@ def test_openapi_schema():
                                     "description": "Validation Error",
                                     "content": {
                                         "application/json": {
-                                            "schema": {
-                                                "$ref": "#/components/schemas/HTTPValidationError"
-                                            }
+                                            "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                         }
                                     },
                                 },
@@ -150,20 +138,14 @@ def test_openapi_schema():
                                                 "required": True,
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/Event"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/Event"}
                                                     }
                                                 },
                                             },
                                             "responses": {
                                                 "200": {
                                                     "description": "Successful Response",
-                                                    "content": {
-                                                        "application/json": {
-                                                            "schema": {}
-                                                        }
-                                                    },
+                                                    "content": {"application/json": {"schema": {}}},
                                                 },
                                                 "422": {
                                                     "description": "Validation Error",
@@ -188,9 +170,7 @@ def test_openapi_schema():
                                                 "required": True,
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/InvoiceEvent"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/InvoiceEvent"}
                                                     }
                                                 },
                                             },
@@ -241,9 +221,7 @@ def test_openapi_schema():
                                 "detail": {
                                     "title": "Detail",
                                     "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/ValidationError"
-                                    },
+                                    "items": {"$ref": "#/components/schemas/ValidationError"},
                                 }
                             },
                         },

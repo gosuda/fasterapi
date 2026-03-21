@@ -2,9 +2,9 @@
 
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Security
-from fastapi.security import SecurityScopes
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Security
+from fasterapi.security import SecurityScopes
+from fasterapi.testclient import TestClient
 
 
 async def security1(scopes: SecurityScopes):

@@ -4,9 +4,9 @@ from collections.abc import AsyncGenerator, Generator
 from functools import wraps
 
 import pytest
-from fastapi import Depends, FastAPI
-from fastapi.concurrency import iterate_in_threadpool, run_in_threadpool
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.concurrency import iterate_in_threadpool, run_in_threadpool
+from fasterapi.testclient import TestClient
 
 if sys.version_info >= (3, 13):  # pragma: no cover
     from inspect import iscoroutinefunction
@@ -126,9 +126,7 @@ class ClassInstanceAsyncDep:
 
 class_instance_async_dep = ClassInstanceAsyncDep()
 wrapped_class_instance_async_dep = noop_wrap(class_instance_async_dep)
-wrapped_class_instance_async_dep_async_wrapper = noop_wrap_async(
-    class_instance_async_dep
-)
+wrapped_class_instance_async_dep_async_wrapper = noop_wrap_async(class_instance_async_dep)
 
 
 class ClassInstanceAsyncGenDep:
@@ -186,7 +184,7 @@ def wrapped_dependency() -> bool:
 
 
 @noop_wrap
-def wrapped_gen_dependency() -> Generator[bool, None, None]:
+def wrapped_gen_dependency() -> Generator[bool]:
     yield True
 
 
@@ -196,7 +194,7 @@ async def async_wrapped_dependency() -> bool:
 
 
 @noop_wrap
-async def async_wrapped_gen_dependency() -> AsyncGenerator[bool, None]:
+async def async_wrapped_gen_dependency() -> AsyncGenerator[bool]:
     yield True
 
 
@@ -332,7 +330,7 @@ def wrapped_dependency_async_wrapper() -> bool:
 
 
 @noop_wrap_async
-def wrapped_gen_dependency_async_wrapper() -> Generator[bool, None, None]:
+def wrapped_gen_dependency_async_wrapper() -> Generator[bool]:
     yield True
 
 
@@ -342,7 +340,7 @@ async def async_wrapped_dependency_async_wrapper() -> bool:
 
 
 @noop_wrap_async
-async def async_wrapped_gen_dependency_async_wrapper() -> AsyncGenerator[bool, None]:
+async def async_wrapped_gen_dependency_async_wrapper() -> AsyncGenerator[bool]:
     yield True
 
 

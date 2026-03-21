@@ -1,8 +1,8 @@
 import warnings
 
 import pytest
-from fastapi.exceptions import FastAPIDeprecationWarning
-from fastapi.testclient import TestClient
+from fasterapi.exceptions import FastAPIDeprecationWarning
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 with warnings.catch_warnings():

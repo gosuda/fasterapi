@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from tests.utils import needs_py310
@@ -70,9 +70,7 @@ def test_cookie_param_model_extra(client: TestClient):
         c.cookies.set("extra", "track-me-here-too")
         response = c.get("/items/")
     assert response.status_code == 200
-    assert response.json() == snapshot(
-        {"session_id": "123", "fatebook_tracker": None, "googall_tracker": None}
-    )
+    assert response.json() == snapshot({"session_id": "123", "fatebook_tracker": None, "googall_tracker": None})
 
 
 def test_openapi_schema(client: TestClient):
@@ -121,11 +119,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -137,9 +131,7 @@ def test_openapi_schema(client: TestClient):
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -152,9 +144,7 @@ def test_openapi_schema(client: TestClient):
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

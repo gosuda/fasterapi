@@ -3,7 +3,7 @@ import warnings
 
 import pytest
 from dirty_equals import IsInt
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from sqlalchemy import StaticPool
 from sqlmodel import SQLModel, create_engine
@@ -35,9 +35,7 @@ def get_client(request: pytest.FixtureRequest):
         clear_sqlmodel()
         importlib.reload(mod)
     mod.sqlite_url = "sqlite://"
-    mod.engine = create_engine(
-        mod.sqlite_url, connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    mod.engine = create_engine(mod.sqlite_url, connect_args={"check_same_thread": False}, poolclass=StaticPool)
 
     with TestClient(mod.app) as c:
         yield c
@@ -66,17 +64,13 @@ def test_crud_app(client: TestClient):
             },
         )
         assert response.status_code == 200, response.text
-        assert response.json() == snapshot(
-            {"age": 30, "secret_name": "Dive Wilson", "id": 999, "name": "Dead Pond"}
-        )
+        assert response.json() == snapshot({"age": 30, "secret_name": "Dive Wilson", "id": 999, "name": "Dead Pond"})
 
         # Read a hero
         hero_id = response.json()["id"]
         response = client.get(f"/heroes/{hero_id}")
         assert response.status_code == 200, response.text
-        assert response.json() == snapshot(
-            {"name": "Dead Pond", "age": 30, "id": 999, "secret_name": "Dive Wilson"}
-        )
+        assert response.json() == snapshot({"name": "Dead Pond", "age": 30, "id": 999, "secret_name": "Dive Wilson"})
 
         # Read all heroes
         # Create more heroes first
@@ -85,9 +79,7 @@ def test_crud_app(client: TestClient):
             json={"name": "Spider-Boy", "age": 18, "secret_name": "Pedro Parqueador"},
         )
         assert response.status_code == 200, response.text
-        response = client.post(
-            "/heroes/", json={"name": "Rusty-Man", "secret_name": "Tommy Sharp"}
-        )
+        response = client.post("/heroes/", json={"name": "Rusty-Man", "secret_name": "Tommy Sharp"})
         assert response.status_code == 200, response.text
 
         response = client.get("/heroes/")
@@ -155,29 +147,17 @@ def test_openapi_schema(client: TestClient):
                         "operationId": "create_hero_heroes__post",
                         "requestBody": {
                             "required": True,
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Hero"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Hero"}}},
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Hero"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Hero"}}},
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -215,9 +195,7 @@ def test_openapi_schema(client: TestClient):
                                     "application/json": {
                                         "schema": {
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Hero"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Hero"},
                                             "title": "Response Read Heroes Heroes  Get",
                                         }
                                     }
@@ -226,11 +204,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -251,20 +225,12 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Hero"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Hero"}}},
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -288,11 +254,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -304,9 +266,7 @@ def test_openapi_schema(client: TestClient):
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -336,9 +296,7 @@ def test_openapi_schema(client: TestClient):
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

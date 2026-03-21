@@ -1,6 +1,6 @@
 import inspect
 
-from fastapi import APIRouter, FastAPI
+from fasterapi import APIRouter, FastAPI
 
 method_names = ["get", "put", "post", "delete", "options", "head", "patch", "trace"]
 

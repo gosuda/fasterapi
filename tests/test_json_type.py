@@ -1,8 +1,8 @@
 import json
 from typing import Annotated
 
-from fastapi import Cookie, FastAPI, Form, Header, Query
-from fastapi.testclient import TestClient
+from fasterapi import Cookie, FastAPI, Form, Header, Query
+from fasterapi.testclient import TestClient
 from pydantic import Json
 
 app = FastAPI()
@@ -32,25 +32,19 @@ client = TestClient(app)
 
 
 def test_form_json_list():
-    response = client.post(
-        "/form-json-list", data={"items": json.dumps(["abc", "def"])}
-    )
+    response = client.post("/form-json-list", data={"items": json.dumps(["abc", "def"])})
     assert response.status_code == 200, response.text
     assert response.json() == ["abc", "def"]
 
 
 def test_query_json_list():
-    response = client.get(
-        "/query-json-list", params={"items": json.dumps(["abc", "def"])}
-    )
+    response = client.get("/query-json-list", params={"items": json.dumps(["abc", "def"])})
     assert response.status_code == 200, response.text
     assert response.json() == ["abc", "def"]
 
 
 def test_header_json_list():
-    response = client.get(
-        "/header-json-list", headers={"x-items": json.dumps(["abc", "def"])}
-    )
+    response = client.get("/header-json-list", headers={"x-items": json.dumps(["abc", "def"])})
     assert response.status_code == 200, response.text
     assert response.json() == ["abc", "def"]
 

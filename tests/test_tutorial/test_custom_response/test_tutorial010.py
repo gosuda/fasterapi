@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -36,9 +36,7 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "text/html": {"schema": {"type": "string"}}
-                                },
+                                "content": {"text/html": {"schema": {"type": "string"}}},
                             }
                         },
                         "summary": "Read Items",

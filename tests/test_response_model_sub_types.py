@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -111,11 +111,7 @@ def test_openapi_schema():
                             },
                             "500": {
                                 "description": "Internal Server Error",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Model"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Model"}}},
                             },
                         },
                     }
@@ -136,9 +132,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response 500 Valid4 Valid4 Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Model"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Model"},
                                         }
                                     }
                                 },

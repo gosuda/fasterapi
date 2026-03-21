@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, File, UploadFile
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, File, UploadFile
+from fasterapi.testclient import TestClient
 
 from .utils import get_body_model_name
 
@@ -189,9 +189,7 @@ def test_required_alias_by_alias(path: str):
 # Validation alias
 
 
-@app.post(
-    "/required-bytes-validation-alias", operation_id="required_bytes_validation_alias"
-)
+@app.post("/required-bytes-validation-alias", operation_id="required_bytes_validation_alias")
 def read_required_bytes_validation_alias(
     p: Annotated[bytes, File(validation_alias="p_val_alias")],
 ):

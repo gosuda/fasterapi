@@ -1,7 +1,7 @@
 import http
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 
 
 def test_no_content():

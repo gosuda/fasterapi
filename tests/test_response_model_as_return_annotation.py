@@ -1,8 +1,8 @@
 import pytest
-from fastapi import FastAPI
-from fastapi.exceptions import FastAPIError, ResponseValidationError
-from fastapi.responses import JSONResponse, Response
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.exceptions import FastAPIError, ResponseValidationError
+from fasterapi.responses import JSONResponse, Response
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -57,16 +57,12 @@ def response_model_no_annotation_return_invalid_model():
     return Item(name="Foo", price=42.0)
 
 
-@app.get(
-    "/response_model-no_annotation-return_dict_with_extra_data", response_model=User
-)
+@app.get("/response_model-no_annotation-return_dict_with_extra_data", response_model=User)
 def response_model_no_annotation_return_dict_with_extra_data():
     return {"name": "John", "surname": "Doe", "password_hash": "secret"}
 
 
-@app.get(
-    "/response_model-no_annotation-return_submodel_with_extra_data", response_model=User
-)
+@app.get("/response_model-no_annotation-return_submodel_with_extra_data", response_model=User)
 def response_model_no_annotation_return_submodel_with_extra_data():
     return DBUser(name="John", surname="Doe", password_hash="secret")
 
@@ -121,9 +117,7 @@ def response_model_none_annotation_return_invalid_model() -> User:
     return Item(name="Foo", price=42.0)
 
 
-@app.get(
-    "/response_model_none-annotation-return_dict_with_extra_data", response_model=None
-)
+@app.get("/response_model_none-annotation-return_dict_with_extra_data", response_model=None)
 def response_model_none_annotation_return_dict_with_extra_data() -> User:
     return {"name": "John", "surname": "Doe", "password_hash": "secret"}
 
@@ -136,30 +130,22 @@ def response_model_none_annotation_return_submodel_with_extra_data() -> User:
     return DBUser(name="John", surname="Doe", password_hash="secret")
 
 
-@app.get(
-    "/response_model_model1-annotation_model2-return_same_model", response_model=User
-)
+@app.get("/response_model_model1-annotation_model2-return_same_model", response_model=User)
 def response_model_model1_annotation_model2_return_same_model() -> Item:
     return User(name="John", surname="Doe")
 
 
-@app.get(
-    "/response_model_model1-annotation_model2-return_exact_dict", response_model=User
-)
+@app.get("/response_model_model1-annotation_model2-return_exact_dict", response_model=User)
 def response_model_model1_annotation_model2_return_exact_dict() -> Item:
     return {"name": "John", "surname": "Doe"}
 
 
-@app.get(
-    "/response_model_model1-annotation_model2-return_invalid_dict", response_model=User
-)
+@app.get("/response_model_model1-annotation_model2-return_invalid_dict", response_model=User)
 def response_model_model1_annotation_model2_return_invalid_dict() -> Item:
     return {"name": "John"}
 
 
-@app.get(
-    "/response_model_model1-annotation_model2-return_invalid_model", response_model=User
-)
+@app.get("/response_model_model1-annotation_model2-return_invalid_model", response_model=User)
 def response_model_model1_annotation_model2_return_invalid_model() -> Item:
     return Item(name="Foo", price=42.0)
 
@@ -294,9 +280,7 @@ def test_response_model_no_annotation_return_dict_with_extra_data():
 
 
 def test_response_model_no_annotation_return_submodel_with_extra_data():
-    response = client.get(
-        "/response_model-no_annotation-return_submodel_with_extra_data"
-    )
+    response = client.get("/response_model-no_annotation-return_submodel_with_extra_data")
     assert response.status_code == 200, response.text
     assert response.json() == {"name": "John", "surname": "Doe"}
 
@@ -332,9 +316,7 @@ def test_no_response_model_annotation_return_dict_with_extra_data():
 
 
 def test_no_response_model_annotation_return_submodel_with_extra_data():
-    response = client.get(
-        "/no_response_model-annotation-return_submodel_with_extra_data"
-    )
+    response = client.get("/no_response_model-annotation-return_submodel_with_extra_data")
     assert response.status_code == 200, response.text
     assert response.json() == {"name": "John", "surname": "Doe"}
 
@@ -374,9 +356,7 @@ def test_response_model_none_annotation_return_dict_with_extra_data():
 
 
 def test_response_model_none_annotation_return_submodel_with_extra_data():
-    response = client.get(
-        "/response_model_none-annotation-return_submodel_with_extra_data"
-    )
+    response = client.get("/response_model_none-annotation-return_submodel_with_extra_data")
     assert response.status_code == 200, response.text
     assert response.json() == {
         "name": "John",
@@ -410,25 +390,19 @@ def test_response_model_model1_annotation_model2_return_invalid_model():
 
 
 def test_response_model_model1_annotation_model2_return_dict_with_extra_data():
-    response = client.get(
-        "/response_model_model1-annotation_model2-return_dict_with_extra_data"
-    )
+    response = client.get("/response_model_model1-annotation_model2-return_dict_with_extra_data")
     assert response.status_code == 200, response.text
     assert response.json() == {"name": "John", "surname": "Doe"}
 
 
 def test_response_model_model1_annotation_model2_return_submodel_with_extra_data():
-    response = client.get(
-        "/response_model_model1-annotation_model2-return_submodel_with_extra_data"
-    )
+    response = client.get("/response_model_model1-annotation_model2-return_submodel_with_extra_data")
     assert response.status_code == 200, response.text
     assert response.json() == {"name": "John", "surname": "Doe"}
 
 
 def test_response_model_filtering_model_annotation_submodel_return_submodel():
-    response = client.get(
-        "/response_model_filtering_model-annotation_submodel-return_submodel"
-    )
+    response = client.get("/response_model_filtering_model-annotation_submodel-return_submodel")
     assert response.status_code == 200, response.text
     assert response.json() == {"name": "John", "surname": "Doe"}
 
@@ -547,11 +521,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -563,11 +533,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -579,11 +545,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -595,11 +557,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -611,11 +569,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -627,11 +581,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -643,11 +593,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -659,11 +605,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -675,11 +617,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -691,11 +629,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -707,11 +641,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -723,11 +653,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -811,11 +737,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -827,11 +749,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -843,11 +761,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -859,11 +773,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -875,11 +785,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -891,11 +797,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -907,11 +809,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                     }
@@ -928,9 +826,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response Response Model List Of Model No Annotation Response Model List Of Model No Annotation Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/User"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/User"},
                                         }
                                     }
                                 },
@@ -950,9 +846,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response No Response Model Annotation List Of Model No Response Model Annotation List Of Model Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/User"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/User"},
                                         }
                                     }
                                 },
@@ -972,9 +866,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response No Response Model Annotation Forward Ref List Of Model No Response Model Annotation Forward Ref List Of Model Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/User"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/User"},
                                         }
                                     }
                                 },

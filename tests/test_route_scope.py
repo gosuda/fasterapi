@@ -1,7 +1,7 @@
 import pytest
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.routing import APIRoute, APIWebSocketRoute
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fasterapi.routing import APIRoute, APIWebSocketRoute
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -45,6 +45,5 @@ def test_websocket():
 
 
 def test_websocket_invalid_path_doesnt_match():
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("/itemsx/portal-gun"):
-            pass  # pragma: no cover
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/itemsx/portal-gun"):
+        pass  # pragma: no cover

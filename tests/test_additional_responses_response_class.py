@@ -1,6 +1,6 @@
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.responses import JSONResponse
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -52,9 +52,7 @@ def test_openapi_schema():
                                 "description": "Error",
                                 "content": {
                                     "application/vnd.api+json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/JsonApiError"
-                                        }
+                                        "schema": {"$ref": "#/components/schemas/JsonApiError"}
                                     }
                                 },
                             },
@@ -72,11 +70,7 @@ def test_openapi_schema():
                         "responses": {
                             "500": {
                                 "description": "Error",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Error"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}},
                             },
                             "200": {
                                 "description": "Successful Response",

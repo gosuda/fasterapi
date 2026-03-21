@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from docs_src.custom_response.tutorial005_py310 import app
@@ -27,9 +27,7 @@ def test_openapi_schema():
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "text/plain": {"schema": {"type": "string"}}
-                                },
+                                "content": {"text/plain": {"schema": {"type": "string"}}},
                             }
                         },
                     }

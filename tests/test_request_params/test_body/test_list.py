@@ -2,8 +2,8 @@ from typing import Annotated
 
 import pytest
 from dirty_equals import IsOneOf, IsPartialDict
-from fastapi import Body, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Body, FastAPI
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
 from .utils import get_body_model_name
@@ -183,9 +183,7 @@ def test_required_list_alias_by_alias(path: str):
 # Validation alias
 
 
-@app.post(
-    "/required-list-validation-alias", operation_id="required_list_validation_alias"
-)
+@app.post("/required-list-validation-alias", operation_id="required_list_validation_alias")
 def read_required_list_validation_alias(
     p: Annotated[list[str], Body(embed=True, validation_alias="p_val_alias")],
 ):
@@ -299,9 +297,7 @@ def test_required_list_validation_alias_by_validation_alias(path: str):
     operation_id="required_list_alias_and_validation_alias",
 )
 def read_required_list_alias_and_validation_alias(
-    p: Annotated[
-        list[str], Body(embed=True, alias="p_alias", validation_alias="p_val_alias")
-    ],
+    p: Annotated[list[str], Body(embed=True, alias="p_alias", validation_alias="p_val_alias")],
 ):
     return {"p": p}
 

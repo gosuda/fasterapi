@@ -4,8 +4,8 @@ from collections.abc import Iterator
 from typing import Annotated, Any
 
 import pytest
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 if "--codspeed" not in sys.argv:
@@ -198,9 +198,7 @@ def _bench_get(benchmark, client: TestClient, path: str) -> tuple[int, bytes]:
     return benchmark(do_request)
 
 
-def _bench_post_json(
-    benchmark, client: TestClient, path: str, json: dict[str, Any]
-) -> tuple[int, bytes]:
+def _bench_post_json(benchmark, client: TestClient, path: str, json: dict[str, Any]) -> tuple[int, bytes]:
     warmup = client.post(path, json=json)
     assert warmup.status_code == 200
 
@@ -234,9 +232,7 @@ def test_sync_return_dict_with_response_model(benchmark, client: TestClient) -> 
     assert body == b'{"name":"foo","value":123,"dep":42}'
 
 
-def test_sync_return_model_without_response_model(
-    benchmark, client: TestClient
-) -> None:
+def test_sync_return_model_without_response_model(benchmark, client: TestClient) -> None:
     status_code, body = _bench_get(benchmark, client, "/sync/model-no-response-model")
     assert status_code == 200
     assert body == b'{"name":"foo","value":123,"dep":42}'
@@ -248,19 +244,13 @@ def test_sync_return_model_with_response_model(benchmark, client: TestClient) ->
     assert body == b'{"name":"foo","value":123,"dep":42}'
 
 
-def test_async_receiving_validated_pydantic_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_post_json(
-        benchmark, client, "/async/validated", json={"name": "foo", "value": 123}
-    )
+def test_async_receiving_validated_pydantic_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_post_json(benchmark, client, "/async/validated", json={"name": "foo", "value": 123})
     assert status_code == 200
     assert body == b'{"name":"foo","value":123,"dep":42}'
 
 
-def test_async_return_dict_without_response_model(
-    benchmark, client: TestClient
-) -> None:
+def test_async_return_dict_without_response_model(benchmark, client: TestClient) -> None:
     status_code, body = _bench_get(benchmark, client, "/async/dict-no-response-model")
     assert status_code == 200
     assert body == b'{"name":"foo","value":123}'
@@ -272,18 +262,14 @@ def test_async_return_dict_with_response_model(benchmark, client: TestClient) ->
     assert body == b'{"name":"foo","value":123,"dep":42}'
 
 
-def test_async_return_model_without_response_model(
-    benchmark, client: TestClient
-) -> None:
+def test_async_return_model_without_response_model(benchmark, client: TestClient) -> None:
     status_code, body = _bench_get(benchmark, client, "/async/model-no-response-model")
     assert status_code == 200
     assert body == b'{"name":"foo","value":123,"dep":42}'
 
 
 def test_async_return_model_with_response_model(benchmark, client: TestClient) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/async/model-with-response-model"
-    )
+    status_code, body = _bench_get(benchmark, client, "/async/model-with-response-model")
     assert status_code == 200
     assert body == b'{"name":"foo","value":123,"dep":42}'
 
@@ -319,81 +305,49 @@ def _expected_large_payload_json_bytes() -> bytes:
     ).encode("utf-8")
 
 
-def test_sync_return_large_dict_without_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/sync/large-dict-no-response-model"
-    )
+def test_sync_return_large_dict_without_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/sync/large-dict-no-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_sync_return_large_dict_with_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/sync/large-dict-with-response-model"
-    )
+def test_sync_return_large_dict_with_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/sync/large-dict-with-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_sync_return_large_model_without_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/sync/large-model-no-response-model"
-    )
+def test_sync_return_large_model_without_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/sync/large-model-no-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_sync_return_large_model_with_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/sync/large-model-with-response-model"
-    )
+def test_sync_return_large_model_with_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/sync/large-model-with-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_async_return_large_dict_without_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/async/large-dict-no-response-model"
-    )
+def test_async_return_large_dict_without_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/async/large-dict-no-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_async_return_large_dict_with_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/async/large-dict-with-response-model"
-    )
+def test_async_return_large_dict_with_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/async/large-dict-with-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_async_return_large_model_without_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/async/large-model-no-response-model"
-    )
+def test_async_return_large_model_without_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/async/large-model-no-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()
 
 
-def test_async_return_large_model_with_response_model(
-    benchmark, client: TestClient
-) -> None:
-    status_code, body = _bench_get(
-        benchmark, client, "/async/large-model-with-response-model"
-    )
+def test_async_return_large_model_with_response_model(benchmark, client: TestClient) -> None:
+    status_code, body = _bench_get(benchmark, client, "/async/large-model-with-response-model")
     assert status_code == 200
     assert body == _expected_large_payload_json_bytes()

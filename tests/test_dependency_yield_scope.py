@@ -2,10 +2,10 @@ import json
 from typing import Annotated, Any
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
-from fastapi.exceptions import FastAPIError
-from fastapi.responses import StreamingResponse
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, Depends, FastAPI, HTTPException
+from fasterapi.exceptions import FastAPIError
+from fasterapi.responses import StreamingResponse
+from fasterapi.testclient import TestClient
 
 
 class Session:
@@ -56,16 +56,10 @@ def get_named_regular_func_session(session: SessionFuncDep) -> Any:
     return named_session, session
 
 
-BrokenSessionsDep = Annotated[
-    tuple[NamedSession, Session], Depends(get_named_func_session)
-]
-NamedSessionsFuncDep = Annotated[
-    tuple[NamedSession, Session], Depends(get_named_func_session, scope="function")
-]
+BrokenSessionsDep = Annotated[tuple[NamedSession, Session], Depends(get_named_func_session)]
+NamedSessionsFuncDep = Annotated[tuple[NamedSession, Session], Depends(get_named_func_session, scope="function")]
 
-RegularSessionsDep = Annotated[
-    tuple[NamedSession, Session], Depends(get_named_regular_func_session)
-]
+RegularSessionsDep = Annotated[tuple[NamedSession, Session], Depends(get_named_regular_func_session)]
 
 app = FastAPI()
 router = APIRouter()
@@ -93,13 +87,9 @@ def request_scope(session: SessionRequestDep) -> Any:
 
 
 @app.get("/two-scopes")
-def get_stream_session(
-    function_session: SessionFuncDep, request_session: SessionRequestDep
-) -> Any:
+def get_stream_session(function_session: SessionFuncDep, request_session: SessionRequestDep) -> Any:
     def iter_data():
-        yield json.dumps(
-            {"func_is_open": function_session.open, "req_is_open": request_session.open}
-        )
+        yield json.dumps({"func_is_open": function_session.open, "req_is_open": request_session.open})
 
     return StreamingResponse(iter_data())
 
@@ -107,9 +97,7 @@ def get_stream_session(
 @app.get("/sub")
 def get_sub(sessions: NamedSessionsDep) -> Any:
     def iter_data():
-        yield json.dumps(
-            {"named_session_open": sessions[0].open, "session_open": sessions[1].open}
-        )
+        yield json.dumps({"named_session_open": sessions[0].open, "session_open": sessions[1].open})
 
     return StreamingResponse(iter_data())
 
@@ -117,9 +105,7 @@ def get_sub(sessions: NamedSessionsDep) -> Any:
 @app.get("/named-function-scope")
 def get_named_function_scope(sessions: NamedSessionsFuncDep) -> Any:
     def iter_data():
-        yield json.dumps(
-            {"named_session_open": sessions[0].open, "session_open": sessions[1].open}
-        )
+        yield json.dumps({"named_session_open": sessions[0].open, "session_open": sessions[1].open})
 
     return StreamingResponse(iter_data())
 
@@ -127,9 +113,7 @@ def get_named_function_scope(sessions: NamedSessionsFuncDep) -> Any:
 @app.get("/regular-function-scope")
 def get_regular_function_scope(sessions: RegularSessionsDep) -> Any:
     def iter_data():
-        yield json.dumps(
-            {"named_session_open": sessions[0].open, "session_open": sessions[1].open}
-        )
+        yield json.dumps({"named_session_open": sessions[0].open, "session_open": sessions[1].open})
 
     return StreamingResponse(iter_data())
 

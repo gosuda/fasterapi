@@ -1,9 +1,9 @@
 import warnings
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, Response
-from fastapi.responses import JSONResponse
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, Depends, FastAPI, Response
+from fasterapi.responses import JSONResponse
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -388,9 +388,7 @@ def test_paths_level3(override1, override2, override3):
     url += "?level3=foo"
     response = client.get(url)
     assert response.json() == "foo"
-    assert (
-        response.headers["content-type"] == f"application/x-level-{content_type_level}"
-    )
+    assert response.headers["content-type"] == f"application/x-level-{content_type_level}"
     assert "x-level0" in response.headers
     assert not override1 or "x-level1" in response.headers
     assert not override2 or "x-level2" in response.headers
@@ -425,9 +423,7 @@ def test_paths_level5(override1, override2, override3, override4, override5):
     url += "?level5=foo"
     response = client.get(url)
     assert response.json() == "foo"
-    assert (
-        response.headers["content-type"] == f"application/x-level-{content_type_level}"
-    )
+    assert response.headers["content-type"] == f"application/x-level-{content_type_level}"
     assert "x-level0" in response.headers
     assert not override1 or "x-level1" in response.headers
     assert not override2 or "x-level2" in response.headers
@@ -471,11 +467,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -501,17 +493,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -538,17 +526,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -581,11 +565,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -610,17 +590,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -663,11 +639,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -695,17 +667,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -732,17 +700,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -769,17 +733,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -806,17 +766,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -852,11 +808,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -883,17 +835,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -920,17 +868,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -957,17 +901,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1017,11 +957,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -1051,17 +987,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1088,17 +1020,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1125,17 +1053,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1162,17 +1086,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1199,17 +1119,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1236,17 +1152,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1293,11 +1205,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -1326,17 +1234,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1363,17 +1267,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1400,17 +1300,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1437,17 +1333,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1474,17 +1366,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1531,11 +1419,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -1564,17 +1448,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1601,17 +1481,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1638,17 +1514,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1675,17 +1547,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1712,17 +1580,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1766,11 +1630,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -1798,17 +1658,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1835,17 +1691,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1872,17 +1724,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1909,17 +1757,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1966,11 +1810,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -1999,17 +1839,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2036,17 +1872,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2073,17 +1905,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2110,17 +1938,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2147,17 +1971,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2201,11 +2021,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -2233,17 +2049,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2270,17 +2082,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2307,17 +2115,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2344,17 +2148,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2398,11 +2198,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -2430,17 +2226,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2467,17 +2259,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2504,17 +2292,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2541,17 +2325,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2587,11 +2367,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -2618,17 +2394,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2655,17 +2427,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2692,17 +2460,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2738,11 +2502,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -2769,17 +2529,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2806,17 +2562,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2843,17 +2595,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2888,11 +2636,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -2918,17 +2662,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -2955,17 +2695,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3011,11 +2747,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -3044,17 +2776,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3081,17 +2809,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3118,17 +2842,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3155,17 +2875,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3192,17 +2908,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3246,11 +2958,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -3278,17 +2986,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3315,17 +3019,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3352,17 +3052,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3389,17 +3085,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3443,11 +3135,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -3475,17 +3163,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3512,17 +3196,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3549,17 +3229,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3586,17 +3262,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3632,11 +3304,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -3663,17 +3331,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3700,17 +3364,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3737,17 +3397,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3790,11 +3446,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -3822,17 +3474,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3859,17 +3507,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3896,17 +3540,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3933,17 +3573,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -3979,11 +3615,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4010,17 +3642,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4047,17 +3675,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4084,17 +3708,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4130,11 +3750,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4161,17 +3777,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4198,17 +3810,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4235,17 +3843,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4280,11 +3884,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4310,17 +3910,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4347,17 +3943,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4392,11 +3984,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4423,17 +4011,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4460,17 +4044,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4497,17 +4077,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4542,11 +4118,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4572,17 +4144,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4609,17 +4177,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4666,11 +4230,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4699,17 +4259,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4736,17 +4292,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4773,17 +4325,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4810,17 +4358,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4847,17 +4391,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4901,11 +4441,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -4933,17 +4469,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -4970,17 +4502,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5007,17 +4535,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5044,17 +4568,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5098,11 +4618,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -5130,17 +4646,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5167,17 +4679,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5204,17 +4712,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5241,17 +4745,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5287,11 +4787,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -5318,17 +4814,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5355,17 +4847,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5392,17 +4880,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5446,11 +4930,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -5478,17 +4958,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5515,17 +4991,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5552,17 +5024,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5589,17 +5057,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5635,11 +5099,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -5666,17 +5126,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5703,17 +5159,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5740,17 +5192,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5786,11 +5234,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -5817,17 +5261,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5854,17 +5294,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5891,17 +5327,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -5936,11 +5368,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -5966,17 +5394,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6003,17 +5427,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6048,11 +5468,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6078,17 +5494,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6115,17 +5527,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6158,11 +5566,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6187,17 +5591,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6240,11 +5640,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6272,17 +5668,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6309,17 +5701,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6346,17 +5734,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6383,17 +5767,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6429,11 +5809,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6460,17 +5836,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6497,17 +5869,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6534,17 +5902,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6580,11 +5944,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6611,17 +5971,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6648,17 +6004,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6685,17 +6037,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6730,11 +6078,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6760,17 +6104,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6797,17 +6137,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6842,11 +6178,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -6873,17 +6205,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6910,17 +6238,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6947,17 +6271,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -6992,11 +6312,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -7022,17 +6338,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -7059,17 +6371,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -7104,11 +6412,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -7134,17 +6438,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -7171,17 +6471,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -7214,11 +6510,7 @@ def test_openapi():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                             "500": {"description": "Server error level 0"},
@@ -7243,17 +6535,13 @@ def test_openapi():
                                         "responses": {
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                             "422": {
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -7274,9 +6562,7 @@ def test_openapi():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -7288,9 +6574,7 @@ def test_openapi():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

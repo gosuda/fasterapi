@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from ...utils import needs_py310
@@ -28,9 +28,7 @@ def test_login(client: TestClient):
 
 
 def test_login_incorrect_password(client: TestClient):
-    response = client.post(
-        "/token", data={"username": "johndoe", "password": "incorrect"}
-    )
+    response = client.post("/token", data={"username": "johndoe", "password": "incorrect"})
     assert response.status_code == 400, response.text
     assert response.json() == {"detail": "Incorrect username or password"}
 
@@ -68,9 +66,7 @@ def test_incorrect_token(client: TestClient):
 
 
 def test_incorrect_token_type(client: TestClient):
-    response = client.get(
-        "/users/me", headers={"Authorization": "Notexistent testtoken"}
-    )
+    response = client.get("/users/me", headers={"Authorization": "Notexistent testtoken"})
     assert response.status_code == 401, response.text
     assert response.json() == {"detail": "Not authenticated"}
     assert response.headers["WWW-Authenticate"] == "Bearer"
@@ -100,11 +96,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -113,9 +105,7 @@ def test_openapi_schema(client: TestClient):
                         "requestBody": {
                             "content": {
                                 "application/x-www-form-urlencoded": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_login_token_post"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_login_token_post"}
                                 }
                             },
                             "required": True,
@@ -180,9 +170,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -197,9 +185,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },

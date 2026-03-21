@@ -8,8 +8,8 @@ from collections.abc import AsyncIterable
 
 import anyio
 import pytest
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+from fasterapi import FastAPI
+from fasterapi.responses import StreamingResponse
 
 pytestmark = [
     pytest.mark.anyio,

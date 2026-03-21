@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from docs_src.generate_clients.tutorial002_py310 import app
@@ -13,9 +13,7 @@ def test_post_items():
 
 
 def test_post_users():
-    response = client.post(
-        "/users/", json={"username": "Foo", "email": "foo@example.com"}
-    )
+    response = client.post("/users/", json={"username": "Foo", "email": "foo@example.com"})
     assert response.status_code == 200, response.text
     assert response.json() == {"message": "User received"}
 
@@ -50,9 +48,7 @@ def test_openapi_schema():
                                         "schema": {
                                             "title": "Response Get Items Items  Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -64,32 +60,20 @@ def test_openapi_schema():
                         "summary": "Create Item",
                         "operationId": "create_item_items__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ResponseMessage"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ResponseMessage"}}
                                 },
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -101,32 +85,20 @@ def test_openapi_schema():
                         "summary": "Create User",
                         "operationId": "create_user_users__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/User"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             "required": True,
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ResponseMessage"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ResponseMessage"}}
                                 },
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -142,9 +114,7 @@ def test_openapi_schema():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -161,9 +131,7 @@ def test_openapi_schema():
                         "title": "ResponseMessage",
                         "required": ["message"],
                         "type": "object",
-                        "properties": {
-                            "message": {"title": "Message", "type": "string"}
-                        },
+                        "properties": {"message": {"title": "Message", "type": "string"}},
                     },
                     "User": {
                         "title": "User",
@@ -182,9 +150,7 @@ def test_openapi_schema():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

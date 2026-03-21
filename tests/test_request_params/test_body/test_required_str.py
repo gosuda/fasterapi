@@ -2,8 +2,8 @@ from typing import Annotated, Any
 
 import pytest
 from dirty_equals import IsOneOf
-from fastapi import Body, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Body, FastAPI
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
 from .utils import get_body_model_name
@@ -186,9 +186,7 @@ class BodyModelRequiredValidationAlias(BaseModel):
     p: str = Field(validation_alias="p_val_alias")
 
 
-@app.post(
-    "/model-required-validation-alias", operation_id="model_required_validation_alias"
-)
+@app.post("/model-required-validation-alias", operation_id="model_required_validation_alias")
 def read_model_required_validation_alias(
     p: BodyModelRequiredValidationAlias,
 ):
@@ -285,9 +283,7 @@ def test_required_validation_alias_by_validation_alias(path: str):
     operation_id="required_alias_and_validation_alias",
 )
 def read_required_alias_and_validation_alias(
-    p: Annotated[
-        str, Body(embed=True, alias="p_alias", validation_alias="p_val_alias")
-    ],
+    p: Annotated[str, Body(embed=True, alias="p_alias", validation_alias="p_val_alias")],
 ):
     return {"p": p}
 
@@ -335,9 +331,7 @@ def test_required_alias_and_validation_alias_schema(path: str):
         "/model-required-alias-and-validation-alias",
     ],
 )
-def test_required_alias_and_validation_alias_missing(
-    path: str, json: dict[str, Any] | None
-):
+def test_required_alias_and_validation_alias_missing(path: str, json: dict[str, Any] | None):
     client = TestClient(app)
     response = client.post(path, json=json)
     assert response.status_code == 422

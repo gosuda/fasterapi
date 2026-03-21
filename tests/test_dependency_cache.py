@@ -1,5 +1,5 @@
-from fastapi import Depends, FastAPI, Security
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Security
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -21,9 +21,7 @@ async def get_counter(count: int = Depends(dep_counter)):
 
 
 @app.get("/sub-counter/")
-async def get_sub_counter(
-    subcount: int = Depends(super_dep), count: int = Depends(dep_counter)
-):
+async def get_sub_counter(subcount: int = Depends(super_dep), count: int = Depends(dep_counter)):
     return {"counter": count, "subcounter": subcount}
 
 

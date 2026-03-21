@@ -2,8 +2,8 @@ import importlib
 from types import ModuleType
 
 import pytest
-from fastapi.exceptions import FastAPIError
-from fastapi.testclient import TestClient
+from fasterapi.exceptions import FastAPIError
+from fasterapi.testclient import TestClient
 
 
 @pytest.fixture(

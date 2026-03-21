@@ -1,8 +1,8 @@
 import warnings
 
-from fastapi import APIRouter, FastAPI
-from fastapi.routing import APIRoute
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI
+from fasterapi.routing import APIRoute
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -37,9 +37,7 @@ def test_top_level_generate_unique_id():
     def post_root(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
-    @router.post(
-        "/router", response_model=list[Item], responses={404: {"model": list[Message]}}
-    )
+    @router.post("/router", response_model=list[Item], responses={404: {"model": list[Message]}})
     def post_router(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
@@ -57,11 +55,7 @@ def test_top_level_generate_unique_id():
                         "operationId": "foo_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_foo_post_root"}}
                             },
                             "required": True,
                         },
@@ -73,9 +67,7 @@ def test_top_level_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -87,9 +79,7 @@ def test_top_level_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -97,11 +87,7 @@ def test_top_level_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -113,11 +99,7 @@ def test_top_level_generate_unique_id():
                         "operationId": "foo_post_router",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_router"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_foo_post_router"}}
                             },
                             "required": True,
                         },
@@ -129,9 +111,7 @@ def test_top_level_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -143,9 +123,7 @@ def test_top_level_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -153,11 +131,7 @@ def test_top_level_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -191,9 +165,7 @@ def test_top_level_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -225,9 +197,7 @@ def test_top_level_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -247,9 +217,7 @@ def test_router_overrides_generate_unique_id():
     def post_root(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
-    @router.post(
-        "/router", response_model=list[Item], responses={404: {"model": list[Message]}}
-    )
+    @router.post("/router", response_model=list[Item], responses={404: {"model": list[Message]}})
     def post_router(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
@@ -267,11 +235,7 @@ def test_router_overrides_generate_unique_id():
                         "operationId": "foo_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_foo_post_root"}}
                             },
                             "required": True,
                         },
@@ -283,9 +247,7 @@ def test_router_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -297,9 +259,7 @@ def test_router_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -307,11 +267,7 @@ def test_router_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -323,11 +279,7 @@ def test_router_overrides_generate_unique_id():
                         "operationId": "bar_post_router",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_bar_post_router"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_bar_post_router"}}
                             },
                             "required": True,
                         },
@@ -339,9 +291,7 @@ def test_router_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Bar Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -353,9 +303,7 @@ def test_router_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Bar Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -363,11 +311,7 @@ def test_router_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -401,9 +345,7 @@ def test_router_overrides_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -435,9 +377,7 @@ def test_router_overrides_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -457,9 +397,7 @@ def test_router_include_overrides_generate_unique_id():
     def post_root(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
-    @router.post(
-        "/router", response_model=list[Item], responses={404: {"model": list[Message]}}
-    )
+    @router.post("/router", response_model=list[Item], responses={404: {"model": list[Message]}})
     def post_router(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
@@ -477,11 +415,7 @@ def test_router_include_overrides_generate_unique_id():
                         "operationId": "foo_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_foo_post_root"}}
                             },
                             "required": True,
                         },
@@ -493,9 +427,7 @@ def test_router_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -507,9 +439,7 @@ def test_router_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -517,11 +447,7 @@ def test_router_include_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -533,11 +459,7 @@ def test_router_include_overrides_generate_unique_id():
                         "operationId": "bar_post_router",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_bar_post_router"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_bar_post_router"}}
                             },
                             "required": True,
                         },
@@ -549,9 +471,7 @@ def test_router_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Bar Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -563,9 +483,7 @@ def test_router_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Bar Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -573,11 +491,7 @@ def test_router_include_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -611,9 +525,7 @@ def test_router_include_overrides_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -645,9 +557,7 @@ def test_router_include_overrides_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -668,9 +578,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
     def post_root(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
-    @router.post(
-        "/router", response_model=list[Item], responses={404: {"model": list[Message]}}
-    )
+    @router.post("/router", response_model=list[Item], responses={404: {"model": list[Message]}})
     def post_router(item1: Item, item2: Item):
         return item1, item2  # pragma: nocover
 
@@ -697,11 +605,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                         "operationId": "foo_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_foo_post_root"}}
                             },
                             "required": True,
                         },
@@ -713,9 +617,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -727,9 +629,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -737,11 +637,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -753,11 +649,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                         "operationId": "baz_post_router",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_baz_post_router"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_baz_post_router"}}
                             },
                             "required": True,
                         },
@@ -769,9 +661,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Baz Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -783,9 +673,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Baz Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -793,11 +681,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -809,11 +693,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                         "operationId": "bar_post_subrouter",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_bar_post_subrouter"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_bar_post_subrouter"}}
                             },
                             "required": True,
                         },
@@ -825,9 +705,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Bar Post Subrouter",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -839,9 +717,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Bar Post Subrouter",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -849,11 +725,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -896,9 +768,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -930,9 +800,7 @@ def test_subrouter_top_level_include_overrides_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -975,11 +843,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                         "operationId": "foo_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_foo_post_root"}}
                             },
                             "required": True,
                         },
@@ -991,9 +855,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -1005,9 +867,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -1015,11 +875,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -1031,11 +887,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                         "operationId": "baz_post_router",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_baz_post_router"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_baz_post_router"}}
                             },
                             "required": True,
                         },
@@ -1047,9 +899,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Baz Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -1061,9 +911,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Baz Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -1071,11 +919,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -1109,9 +953,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -1143,9 +985,7 @@ def test_router_path_operation_overrides_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -1192,11 +1032,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                         "operationId": "baz_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_baz_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_baz_post_root"}}
                             },
                             "required": True,
                         },
@@ -1208,9 +1044,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Baz Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -1222,9 +1056,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Baz Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -1232,11 +1064,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -1248,11 +1076,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                         "operationId": "bar_post_router",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_bar_post_router"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_bar_post_router"}}
                             },
                             "required": True,
                         },
@@ -1264,9 +1088,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response Bar Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -1278,9 +1100,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Bar Post Router",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -1288,11 +1108,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -1326,9 +1142,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -1360,9 +1174,7 @@ def test_app_path_operation_overrides_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -1418,11 +1230,7 @@ def test_callback_override_generate_unique_id():
                         "operationId": "baz_post_root",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_baz_post_root"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Body_baz_post_root"}}
                             },
                             "required": True,
                         },
@@ -1434,9 +1242,7 @@ def test_callback_override_generate_unique_id():
                                         "schema": {
                                             "title": "Response Baz Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -1448,9 +1254,7 @@ def test_callback_override_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Baz Post Root",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -1458,11 +1262,7 @@ def test_callback_override_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -1475,9 +1275,7 @@ def test_callback_override_generate_unique_id():
                                         "requestBody": {
                                             "content": {
                                                 "application/json": {
-                                                    "schema": {
-                                                        "$ref": "#/components/schemas/Body_baz_post_callback"
-                                                    }
+                                                    "schema": {"$ref": "#/components/schemas/Body_baz_post_callback"}
                                                 }
                                             },
                                             "required": True,
@@ -1490,9 +1288,7 @@ def test_callback_override_generate_unique_id():
                                                         "schema": {
                                                             "title": "Response Baz Post Callback",
                                                             "type": "array",
-                                                            "items": {
-                                                                "$ref": "#/components/schemas/Item"
-                                                            },
+                                                            "items": {"$ref": "#/components/schemas/Item"},
                                                         }
                                                     }
                                                 },
@@ -1504,9 +1300,7 @@ def test_callback_override_generate_unique_id():
                                                         "schema": {
                                                             "title": "Response 404 Baz Post Callback",
                                                             "type": "array",
-                                                            "items": {
-                                                                "$ref": "#/components/schemas/Message"
-                                                            },
+                                                            "items": {"$ref": "#/components/schemas/Message"},
                                                         }
                                                     }
                                                 },
@@ -1515,9 +1309,7 @@ def test_callback_override_generate_unique_id():
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -1535,9 +1327,7 @@ def test_callback_override_generate_unique_id():
                         "requestBody": {
                             "content": {
                                 "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_foo_post_with_callback"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_foo_post_with_callback"}
                                 }
                             },
                             "required": True,
@@ -1550,9 +1340,7 @@ def test_callback_override_generate_unique_id():
                                         "schema": {
                                             "title": "Response Foo Post With Callback",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -1564,9 +1352,7 @@ def test_callback_override_generate_unique_id():
                                         "schema": {
                                             "title": "Response 404 Foo Post With Callback",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Message"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Message"},
                                         }
                                     }
                                 },
@@ -1574,11 +1360,7 @@ def test_callback_override_generate_unique_id():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -1621,9 +1403,7 @@ def test_callback_override_generate_unique_id():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -1655,9 +1435,7 @@ def test_callback_override_generate_unique_id():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -1692,8 +1470,6 @@ def test_warn_duplicate_operation_id():
         warnings.simplefilter("always")
         client.get("/openapi.json")
         assert len(w) >= 2
-        duplicate_warnings = [
-            warning for warning in w if issubclass(warning.category, UserWarning)
-        ]
+        duplicate_warnings = [warning for warning in w if issubclass(warning.category, UserWarning)]
         assert len(duplicate_warnings) > 0
         assert "Duplicate Operation ID" in str(duplicate_warnings[0].message)

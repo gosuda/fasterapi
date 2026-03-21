@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Security
-from fastapi.security import OAuth2AuthorizationCodeBearer
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, Depends, FastAPI, Security
+from fasterapi.security import OAuth2AuthorizationCodeBearer
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 oauth2_scheme = OAuth2AuthorizationCodeBearer(
@@ -35,9 +35,7 @@ async def read_with_oauth2_scheme():
     return {"message": "Admin Access"}
 
 
-@app.get(
-    "/with-get-token", dependencies=[Security(get_token, scopes=["read", "write"])]
-)
+@app.get("/with-get-token", dependencies=[Security(get_token, scopes=["read", "write"])])
 async def read_with_get_token():
     return {"message": "Admin Access"}
 
@@ -69,17 +67,13 @@ def test_root():
 
 
 def test_read_with_oauth2_scheme():
-    response = client.get(
-        "/with-oauth2-scheme", headers={"Authorization": "Bearer testtoken"}
-    )
+    response = client.get("/with-oauth2-scheme", headers={"Authorization": "Bearer testtoken"})
     assert response.status_code == 200, response.text
     assert response.json() == {"message": "Admin Access"}
 
 
 def test_read_with_get_token():
-    response = client.get(
-        "/with-get-token", headers={"Authorization": "Bearer testtoken"}
-    )
+    response = client.get("/with-get-token", headers={"Authorization": "Bearer testtoken"})
     assert response.status_code == 200, response.text
     assert response.json() == {"message": "Admin Access"}
 
@@ -127,9 +121,7 @@ def test_openapi_schema():
                                 "content": {"application/json": {"schema": {}}},
                             }
                         },
-                        "security": [
-                            {"OAuth2AuthorizationCodeBearer": ["read", "write"]}
-                        ],
+                        "security": [{"OAuth2AuthorizationCodeBearer": ["read", "write"]}],
                     }
                 },
                 "/with-get-token": {
@@ -142,9 +134,7 @@ def test_openapi_schema():
                                 "content": {"application/json": {"schema": {}}},
                             }
                         },
-                        "security": [
-                            {"OAuth2AuthorizationCodeBearer": ["read", "write"]}
-                        ],
+                        "security": [{"OAuth2AuthorizationCodeBearer": ["read", "write"]}],
                     }
                 },
                 "/items/": {

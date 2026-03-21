@@ -1,5 +1,5 @@
-from fastapi import APIRouter, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI
+from fasterapi.testclient import TestClient
 
 # Lax app with nested routers, inner overrides to strict
 

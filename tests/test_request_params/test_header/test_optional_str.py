@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, Header
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Header
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel, Field
 
@@ -231,9 +231,7 @@ def test_optional_validation_alias_by_validation_alias(path: str):
 
 @app.get("/optional-alias-and-validation-alias")
 def read_optional_alias_and_validation_alias(
-    p: Annotated[
-        str | None, Header(alias="p_alias", validation_alias="p_val_alias")
-    ] = None,
+    p: Annotated[str | None, Header(alias="p_alias", validation_alias="p_val_alias")] = None,
 ):
     return {"p": p}
 

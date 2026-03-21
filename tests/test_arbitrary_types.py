@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -70,9 +70,7 @@ def test_typeadapter():
         custom_field: FakeNumpyArrayPydantic
 
     ta = TypeAdapter(MyModel)
-    assert ta.dump_python(MyModel(custom_field=FakeNumpyArray())) == {
-        "custom_field": [1.0, 2.0, 3.0]
-    }
+    assert ta.dump_python(MyModel(custom_field=FakeNumpyArray())) == {"custom_field": [1.0, 2.0, 3.0]}
     assert ta.json_schema() == snapshot(
         {
             "properties": {
@@ -103,13 +101,7 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/MyModel"
-                                        }
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MyModel"}}},
                             }
                         },
                     }

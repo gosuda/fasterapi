@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, File, UploadFile
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, File, UploadFile
+from fasterapi.testclient import TestClient
 
 from .utils import get_body_model_name
 
@@ -263,9 +263,7 @@ def test_optional_validation_alias_by_name(path: str):
 )
 def test_optional_validation_alias_by_validation_alias(path: str):
     client = TestClient(app)
-    response = client.post(
-        path, files=[("p_val_alias", b"hello"), ("p_val_alias", b"world")]
-    )
+    response = client.post(path, files=[("p_val_alias", b"hello"), ("p_val_alias", b"world")])
     assert response.status_code == 200, response.text
     assert response.json() == {"file_size": [5, 5]}
 
@@ -276,9 +274,7 @@ def test_optional_validation_alias_by_validation_alias(path: str):
 
 @app.post("/optional-list-bytes-alias-and-validation-alias")
 def read_optional_list_bytes_alias_and_validation_alias(
-    p: Annotated[
-        list[bytes] | None, File(alias="p_alias", validation_alias="p_val_alias")
-    ] = None,
+    p: Annotated[list[bytes] | None, File(alias="p_alias", validation_alias="p_val_alias")] = None,
 ):
     return {"file_size": [len(file) for file in p] if p else None}
 
@@ -376,8 +372,6 @@ def test_optional_list_alias_and_validation_alias_by_alias(path: str):
 )
 def test_optional_list_alias_and_validation_alias_by_validation_alias(path: str):
     client = TestClient(app)
-    response = client.post(
-        path, files=[("p_val_alias", b"hello"), ("p_val_alias", b"world")]
-    )
+    response = client.post(path, files=[("p_val_alias", b"hello"), ("p_val_alias", b"world")])
     assert response.status_code == 200, response.text
     assert response.json() == {"file_size": [5, 5]}

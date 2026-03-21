@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, Form
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Form
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
 from .utils import get_body_model_name
@@ -159,9 +159,7 @@ def test_optional_list_alias_by_alias(path: str):
 # Validation alias
 
 
-@app.post(
-    "/optional-list-validation-alias", operation_id="optional_list_validation_alias"
-)
+@app.post("/optional-list-validation-alias", operation_id="optional_list_validation_alias")
 def read_optional_list_validation_alias(
     p: Annotated[list[str] | None, Form(validation_alias="p_val_alias")] = None,
 ):
@@ -250,9 +248,7 @@ def test_optional_list_validation_alias_by_validation_alias(path: str):
     operation_id="optional_list_alias_and_validation_alias",
 )
 def read_optional_list_alias_and_validation_alias(
-    p: Annotated[
-        list[str] | None, Form(alias="p_alias", validation_alias="p_val_alias")
-    ] = None,
+    p: Annotated[list[str] | None, Form(alias="p_alias", validation_alias="p_val_alias")] = None,
 ):
     return {"p": p}
 

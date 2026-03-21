@@ -2,9 +2,9 @@ import io
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI, UploadFile
-from fastapi.datastructures import Default
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, UploadFile
+from fasterapi.datastructures import Default
+from fasterapi.testclient import TestClient
 
 
 def test_upload_file_invalid_pydantic_v2():

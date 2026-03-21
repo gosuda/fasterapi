@@ -1,6 +1,6 @@
-from fastapi import Depends, FastAPI
-from fastapi.requests import HTTPConnection
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.requests import HTTPConnection
+from fasterapi.testclient import TestClient
 from starlette.websockets import WebSocket
 
 app = FastAPI()
@@ -17,9 +17,7 @@ async def get_value_by_http(value: int = Depends(extract_value_from_http_connect
 
 
 @app.websocket("/ws")
-async def get_value_by_ws(
-    websocket: WebSocket, value: int = Depends(extract_value_from_http_connection)
-):
+async def get_value_by_ws(websocket: WebSocket, value: int = Depends(extract_value_from_http_connection)):
     await websocket.accept()
     await websocket.send_json(value)
     await websocket.close()

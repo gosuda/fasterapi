@@ -1,8 +1,8 @@
 import uuid
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 
@@ -58,10 +58,6 @@ def test_pydanticv2():
         response_simple = client.get("/fast_uuid")
         response_pydantic = client.get("/get_custom_class")
 
-    assert response_simple.json() == {
-        "fast_uuid": "a10ff360-3b1e-4984-a26f-d3ab460bdb51"
-    }
+    assert response_simple.json() == {"fast_uuid": "a10ff360-3b1e-4984-a26f-d3ab460bdb51"}
 
-    assert response_pydantic.json() == {
-        "a_uuid": "b8799909-f914-42de-91bc-95c819218d01"
-    }
+    assert response_pydantic.json() == {"a_uuid": "b8799909-f914-42de-91bc-95c819218d01"}

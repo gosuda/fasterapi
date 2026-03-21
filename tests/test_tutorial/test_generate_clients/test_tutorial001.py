@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -52,9 +52,7 @@ def test_openapi_schema(client: TestClient):
                                         "schema": {
                                             "title": "Response Get Items Items  Get",
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                         }
                                     }
                                 },
@@ -65,32 +63,20 @@ def test_openapi_schema(client: TestClient):
                         "summary": "Create Item",
                         "operationId": "create_item_items__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ResponseMessage"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ResponseMessage"}}
                                 },
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -106,9 +92,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -125,9 +109,7 @@ def test_openapi_schema(client: TestClient):
                         "title": "ResponseMessage",
                         "required": ["message"],
                         "type": "object",
-                        "properties": {
-                            "message": {"title": "Message", "type": "string"}
-                        },
+                        "properties": {"message": {"title": "Message", "type": "string"}},
                     },
                     "ValidationError": {
                         "title": "ValidationError",
@@ -137,9 +119,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

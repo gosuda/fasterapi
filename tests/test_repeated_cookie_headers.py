@@ -1,5 +1,5 @@
-from fastapi import Depends, FastAPI, Response
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Response
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -29,6 +29,4 @@ client = TestClient(app)
 def test_cookie_is_set_once():
     direct_response = client.get("/directCookie")
     indirect_response = client.get("/indirectCookie")
-    assert (
-        direct_response.headers["set-cookie"] == indirect_response.headers["set-cookie"]
-    )
+    assert direct_response.headers["set-cookie"] == indirect_response.headers["set-cookie"]

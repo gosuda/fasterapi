@@ -1,8 +1,8 @@
 from typing import Annotated, Any
 from unittest.mock import Mock, patch
 
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 
 from docs_src.dependencies.tutorial010_py310 import get_db
 

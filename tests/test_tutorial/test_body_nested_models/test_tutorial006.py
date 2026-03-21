@@ -2,7 +2,7 @@ import importlib
 
 import pytest
 from dirty_equals import IsList
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from ...utils import needs_py310
@@ -30,9 +30,7 @@ def test_put_all(client: TestClient):
             "price": 35.4,
             "tax": 3.2,
             "tags": ["foo", "bar", "foo"],
-            "images": [
-                {"url": "http://example.com/image.png", "name": "example image"}
-            ],
+            "images": [{"url": "http://example.com/image.png", "name": "example image"}],
         },
     )
     assert response.status_code == 200, response.text
@@ -44,9 +42,7 @@ def test_put_all(client: TestClient):
             "price": 35.4,
             "tax": 3.2,
             "tags": IsList("foo", "bar", check_order=False),
-            "images": [
-                {"url": "http://example.com/image.png", "name": "example image"}
-            ],
+            "images": [{"url": "http://example.com/image.png", "name": "example image"}],
         },
     }
 
@@ -148,11 +144,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -246,9 +238,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -263,9 +253,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },

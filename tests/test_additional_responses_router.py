@@ -1,5 +1,5 @@
-from fastapi import APIRouter, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -139,11 +139,7 @@ def test_openapi_schema():
                             "5XX": {
                                 "description": "Server Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ResponseModel"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ResponseModel"}}
                                 },
                             },
                             "200": {
@@ -153,11 +149,7 @@ def test_openapi_schema():
                             "default": {
                                 "description": "Default Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ResponseModel"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/ResponseModel"}}
                                 },
                             },
                         },
@@ -172,9 +164,7 @@ def test_openapi_schema():
                         "title": "ResponseModel",
                         "required": ["message"],
                         "type": "object",
-                        "properties": {
-                            "message": {"title": "Message", "type": "string"}
-                        },
+                        "properties": {"message": {"title": "Message", "type": "string"}},
                     }
                 }
             },

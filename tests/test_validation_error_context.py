@@ -1,10 +1,10 @@
-from fastapi import FastAPI, Request, WebSocket
-from fastapi.exceptions import (
+from fasterapi import FastAPI, Request, WebSocket
+from fasterapi.exceptions import (
     RequestValidationError,
     ResponseValidationError,
     WebSocketRequestValidationError,
 )
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 
@@ -45,9 +45,7 @@ async def response_validation_handler(_: Request, exc: ResponseValidationError):
 
 @app.exception_handler(WebSocketRequestValidationError)
 @sub_app.exception_handler(WebSocketRequestValidationError)
-async def websocket_validation_handler(
-    websocket: WebSocket, exc: WebSocketRequestValidationError
-):
+async def websocket_validation_handler(websocket: WebSocket, exc: WebSocketRequestValidationError):
     captured_exception.capture(exc)
     raise exc
 

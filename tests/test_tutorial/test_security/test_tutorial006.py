@@ -2,7 +2,7 @@ import importlib
 from base64 import b64encode
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -34,9 +34,7 @@ def test_security_http_basic_no_credentials(client: TestClient):
 
 
 def test_security_http_basic_invalid_credentials(client: TestClient):
-    response = client.get(
-        "/users/me", headers={"Authorization": "Basic notabase64token"}
-    )
+    response = client.get("/users/me", headers={"Authorization": "Basic notabase64token"})
     assert response.status_code == 401, response.text
     assert response.headers["WWW-Authenticate"] == "Basic"
     assert response.json() == {"detail": "Not authenticated"}
@@ -73,8 +71,6 @@ def test_openapi_schema(client: TestClient):
                     }
                 }
             },
-            "components": {
-                "securitySchemes": {"HTTPBasic": {"type": "http", "scheme": "basic"}}
-            },
+            "components": {"securitySchemes": {"HTTPBasic": {"type": "http", "scheme": "basic"}}},
         }
     )

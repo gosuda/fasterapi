@@ -1,6 +1,6 @@
-from fastapi import FastAPI, Security
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Security
+from fasterapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -60,8 +60,6 @@ def test_openapi_schema():
                     }
                 }
             },
-            "components": {
-                "securitySchemes": {"HTTPBearer": {"type": "http", "scheme": "bearer"}}
-            },
+            "components": {"securitySchemes": {"HTTPBearer": {"type": "http", "scheme": "bearer"}}},
         }
     )

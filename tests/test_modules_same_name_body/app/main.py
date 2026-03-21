@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fasterapi import FastAPI
 
 from . import a, b
 

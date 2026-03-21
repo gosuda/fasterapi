@@ -1,7 +1,7 @@
 import pytest
-from fastapi import FastAPI
-from fastapi.exceptions import ResponseValidationError
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.exceptions import ResponseValidationError
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 app = FastAPI()

@@ -1,5 +1,5 @@
 import pytest
-from fastapi.openapi.models import Schema, SchemaType
+from fasterapi.openapi.models import Schema, SchemaType
 
 
 @pytest.mark.parametrize(

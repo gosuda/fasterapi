@@ -3,8 +3,13 @@ name = "fasterapi"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
+rust-version = "1.94"
 
-[workspace.lints.clippy]
+[lib]
+name = "_fasterapi"
+crate-type = ["cdylib"]
+
+[lints.clippy]
 cargo = { level = "warn", priority = -2 }
 correctness = { level = "deny", priority = 0 }
 pedantic = { level = "warn", priority = -1 }
@@ -13,3 +18,33 @@ style = { level = "warn", priority = -1 }
 suspicious = { level = "deny", priority = -1 }
 
 [dependencies]
+pyo3 = { version = "0.28.2", features = ["extension-module", "experimental-async", "anyhow", "indexmap"] }
+pyo3-async-runtimes = { version = "0.28.0", features = ["tokio-runtime"] }
+tokio = { version = "1.50", features = ["full"] }
+hyper = { version = "1.8", features = ["server", "http1"] }
+hyper-util = { version = "0.1.20", features = ["tokio", "server-auto", "server-graceful"] }
+http = "1"
+http-body-util = "0.1.3"
+bytes = "1"
+tokio-tungstenite = "0.29"
+tokio-rustls = "0.26.4"
+rustls = "0.23"
+rustls-pemfile = "2.2"
+matchit = "0.9.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.149"
+indexmap = { version = "2.13", features = ["serde"] }
+thiserror = "2.0.18"
+anyhow = "1.0.102"
+parking_lot = "0.12.5"
+ahash = "0.8.12"
+compact_str = "0.9"
+smallvec = { version = "1", features = ["union"] }
+percent-encoding = "2.3.2"
+mime = "0.3.17"
+multer = "3.1"
+cookie = "0.18.1"
+flate2 = "1.1.9"
+nix = { version = "0.31.2", features = ["signal", "process"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3"

@@ -4,9 +4,9 @@
 from typing import Annotated
 
 import pytest
-from fastapi import Depends, FastAPI, Security
-from fastapi.security import SecurityScopes
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Security
+from fasterapi.security import SecurityScopes
+from fasterapi.testclient import TestClient
 
 
 @pytest.fixture(name="call_counts")
@@ -74,9 +74,7 @@ def client_fixture(app: FastAPI):
     return TestClient(app)
 
 
-def test_security_scopes_sub_dependency_caching(
-    client: TestClient, call_counts: dict[str, int]
-):
+def test_security_scopes_sub_dependency_caching(client: TestClient, call_counts: dict[str, int]):
     response = client.get("/")
 
     assert response.status_code == 200

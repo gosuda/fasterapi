@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from docs_src.events.tutorial003_py310 import (
@@ -48,9 +48,7 @@ def test_openapi_schema():
                                     "description": "Validation Error",
                                     "content": {
                                         "application/json": {
-                                            "schema": {
-                                                "$ref": "#/components/schemas/HTTPValidationError"
-                                            }
+                                            "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                         }
                                     },
                                 },
@@ -67,9 +65,7 @@ def test_openapi_schema():
                                 "detail": {
                                     "title": "Detail",
                                     "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/ValidationError"
-                                    },
+                                    "items": {"$ref": "#/components/schemas/ValidationError"},
                                 }
                             },
                         },

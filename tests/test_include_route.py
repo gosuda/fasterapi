@@ -1,6 +1,6 @@
-from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import JSONResponse
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI, Request
+from fasterapi.responses import JSONResponse
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 router = APIRouter()

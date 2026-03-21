@@ -1,6 +1,6 @@
-from fastapi import Depends, FastAPI, Security
-from fastapi.security import APIKeyHeader
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Security
+from fasterapi.security import APIKeyHeader
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -61,10 +61,6 @@ def test_openapi_schema():
                     }
                 }
             },
-            "components": {
-                "securitySchemes": {
-                    "APIKeyHeader": {"type": "apiKey", "name": "key", "in": "header"}
-                }
-            },
+            "components": {"securitySchemes": {"APIKeyHeader": {"type": "apiKey", "name": "key", "in": "header"}}},
         }
     )

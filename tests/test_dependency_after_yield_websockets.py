@@ -3,8 +3,8 @@ from contextlib import contextmanager
 from typing import Annotated, Any
 
 import pytest
-from fastapi import Depends, FastAPI, WebSocket
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, WebSocket
+from fasterapi.testclient import TestClient
 
 
 class Session:
@@ -12,7 +12,7 @@ class Session:
         self.data = ["foo", "bar", "baz"]
         self.open = True
 
-    def __iter__(self) -> Generator[str, None, None]:
+    def __iter__(self) -> Generator[str]:
         for item in self.data:
             if self.open:
                 yield item
@@ -21,7 +21,7 @@ class Session:
 
 
 @contextmanager
-def acquire_session() -> Generator[Session, None, None]:
+def acquire_session() -> Generator[Session]:
     session = Session()
     try:
         yield session
@@ -74,6 +74,5 @@ def test_websocket_dependency_after_yield():
 
 
 def test_websocket_dependency_after_yield_broken():
-    with pytest.raises(ValueError, match="Session closed"):
-        with client.websocket_connect("/ws-broken"):
-            pass  # pragma no cover
+    with pytest.raises(ValueError, match="Session closed"), client.websocket_connect("/ws-broken"):
+        pass  # pragma no cover

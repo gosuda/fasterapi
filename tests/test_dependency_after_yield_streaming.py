@@ -3,9 +3,9 @@ from contextlib import contextmanager
 from typing import Annotated, Any
 
 import pytest
-from fastapi import Depends, FastAPI
-from fastapi.responses import StreamingResponse
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.responses import StreamingResponse
+from fasterapi.testclient import TestClient
 
 
 class Session:
@@ -13,7 +13,7 @@ class Session:
         self.data = ["foo", "bar", "baz"]
         self.open = True
 
-    def __iter__(self) -> Generator[str, None, None]:
+    def __iter__(self) -> Generator[str]:
         for item in self.data:
             if self.open:
                 yield item
@@ -22,7 +22,7 @@ class Session:
 
 
 @contextmanager
-def acquire_session() -> Generator[Session, None, None]:
+def acquire_session() -> Generator[Session]:
     session = Session()
     try:
         yield session

@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, File, Form
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, File, Form
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -73,9 +73,7 @@ def test_file_form_order(endpoint_path: str, tmp_file_1: Path):
     assert response.json() == {"file_content": "foo", "city": "Thimphou"}
 
 
-@pytest.mark.parametrize(
-    "endpoint_path", ("/file_list_before_form", "/file_list_after_form")
-)
+@pytest.mark.parametrize("endpoint_path", ("/file_list_before_form", "/file_list_after_form"))
 def test_file_list_form_order(endpoint_path: str, tmp_file_1: Path, tmp_file_2: Path):
     response = client.post(
         url=endpoint_path,

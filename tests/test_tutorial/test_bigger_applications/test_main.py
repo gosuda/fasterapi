@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -88,9 +88,7 @@ def test_users_token_monica_with_no_jessica(client: TestClient):
 
 
 def test_items_token_jessica(client: TestClient):
-    response = client.get(
-        "/items?token=jessica", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.get("/items?token=jessica", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 200
     assert response.json() == {
         "plumbus": {"name": "Plumbus"},
@@ -114,25 +112,19 @@ def test_items_with_no_token_jessica(client: TestClient):
 
 
 def test_items_plumbus_token_jessica(client: TestClient):
-    response = client.get(
-        "/items/plumbus?token=jessica", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.get("/items/plumbus?token=jessica", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 200
     assert response.json() == {"name": "Plumbus", "item_id": "plumbus"}
 
 
 def test_items_bar_token_jessica(client: TestClient):
-    response = client.get(
-        "/items/bar?token=jessica", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.get("/items/bar?token=jessica", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 404
     assert response.json() == {"detail": "Item not found"}
 
 
 def test_items_plumbus_with_no_token(client: TestClient):
-    response = client.get(
-        "/items/plumbus", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.get("/items/plumbus", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 422
     assert response.json() == {
         "detail": [
@@ -237,25 +229,19 @@ def test_put_invalid_header(client: TestClient):
 
 
 def test_put(client: TestClient):
-    response = client.put(
-        "/items/plumbus?token=jessica", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.put("/items/plumbus?token=jessica", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 200, response.text
     assert response.json() == {"item_id": "plumbus", "name": "The great Plumbus"}
 
 
 def test_put_forbidden(client: TestClient):
-    response = client.put(
-        "/items/bar?token=jessica", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.put("/items/bar?token=jessica", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 403, response.text
     assert response.json() == {"detail": "You can only update the item: plumbus"}
 
 
 def test_admin(client: TestClient):
-    response = client.post(
-        "/admin/?token=jessica", headers={"X-Token": "fake-super-secret-token"}
-    )
+    response = client.post("/admin/?token=jessica", headers={"X-Token": "fake-super-secret-token"})
     assert response.status_code == 200, response.text
     assert response.json() == {"message": "Admin getting schwifty"}
 
@@ -295,11 +281,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -326,11 +308,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -363,11 +341,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -401,11 +375,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -445,11 +415,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -488,11 +454,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -526,11 +488,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -556,11 +514,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -576,9 +530,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -590,9 +542,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

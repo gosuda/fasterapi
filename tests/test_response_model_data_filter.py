@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -57,9 +57,7 @@ client = TestClient(app)
 
 
 def test_filter_top_level_model():
-    response = client.post(
-        "/users", json={"email": "johndoe@example.com", "password": "secret"}
-    )
+    response = client.post("/users", json={"email": "johndoe@example.com", "password": "secret"})
     assert response.json() == {"email": "johndoe@example.com"}
 
 

@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 
 
 def test_root_path_does_not_persist_across_requests():
@@ -40,9 +40,7 @@ def test_multiple_different_root_paths_do_not_accumulate():
     data = response.json()
     servers = [s.get("url") for s in data.get("servers", [])]
     for prefix in ["/path-a", "/path-b", "/path-c"]:
-        assert prefix not in servers, (
-            f"root_path '{prefix}' leaked into clean request: {servers}"
-        )
+        assert prefix not in servers, f"root_path '{prefix}' leaked into clean request: {servers}"
 
 
 def test_legitimate_root_path_still_appears():

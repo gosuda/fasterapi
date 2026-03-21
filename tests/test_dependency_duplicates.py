@@ -1,5 +1,5 @@
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -20,9 +20,7 @@ def dependency(item2: Item):
     return item2
 
 
-def sub_duplicate_dependency(
-    item: Item, sub_item: Item = Depends(duplicate_dependency)
-):
+def sub_duplicate_dependency(item: Item, sub_item: Item = Depends(duplicate_dependency)):
     return [item, sub_item]
 
 
@@ -37,9 +35,7 @@ async def no_duplicates(item: Item, item2: Item = Depends(dependency)):
 
 
 @app.post("/with-duplicates-sub")
-async def no_duplicates_sub(
-    item: Item, sub_items: list[Item] = Depends(sub_duplicate_dependency)
-):
+async def no_duplicates_sub(item: Item, sub_items: list[Item] = Depends(sub_duplicate_dependency)):
     return [item, sub_items]
 
 
@@ -95,11 +91,7 @@ def test_openapi_schema():
                         "summary": "With Duplicates",
                         "operationId": "with_duplicates_with_duplicates_post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                         "responses": {
@@ -110,11 +102,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -127,9 +115,7 @@ def test_openapi_schema():
                         "requestBody": {
                             "content": {
                                 "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_no_duplicates_no_duplicates_post"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_no_duplicates_no_duplicates_post"}
                                 }
                             },
                             "required": True,
@@ -142,11 +128,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -157,11 +139,7 @@ def test_openapi_schema():
                         "summary": "No Duplicates Sub",
                         "operationId": "no_duplicates_sub_with_duplicates_sub_post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                         "responses": {
@@ -172,11 +150,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -201,9 +175,7 @@ def test_openapi_schema():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -221,9 +193,7 @@ def test_openapi_schema():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

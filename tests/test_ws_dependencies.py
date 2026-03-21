@@ -1,8 +1,8 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, WebSocket
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, Depends, FastAPI, WebSocket
+from fasterapi.testclient import TestClient
 
 
 def dependency_list() -> list[str]:
@@ -46,9 +46,7 @@ async def routerprefixindex(websocket: WebSocket, deps: DepList):
 
 
 app.include_router(router, dependencies=[create_dependency("router2")])
-app.include_router(
-    prefix_router, prefix="/prefix", dependencies=[create_dependency("prefix_router2")]
-)
+app.include_router(prefix_router, prefix="/prefix", dependencies=[create_dependency("prefix_router2")])
 
 
 def test_index():

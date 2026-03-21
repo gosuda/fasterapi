@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel, WithJsonSchema
 
 app = FastAPI()
@@ -10,9 +10,7 @@ app = FastAPI()
 class Item(BaseModel):
     name: str
 
-    description: Annotated[str | None, WithJsonSchema({"type": ["string", "null"]})] = (
-        None
-    )
+    description: Annotated[str | None, WithJsonSchema({"type": ["string", "null"]})] = None
 
     model_config = {
         "json_schema_extra": {

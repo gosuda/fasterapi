@@ -1,9 +1,9 @@
 import warnings
 
-from fastapi import FastAPI
-from fastapi.exceptions import FastAPIDeprecationWarning
-from fastapi.responses import ORJSONResponse
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.exceptions import FastAPIDeprecationWarning
+from fasterapi.responses import ORJSONResponse
+from fasterapi.testclient import TestClient
 from sqlalchemy.sql.elements import quoted_name
 
 with warnings.catch_warnings():

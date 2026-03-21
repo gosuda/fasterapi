@@ -2,7 +2,7 @@ import importlib
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from ...utils import needs_py310
@@ -44,9 +44,7 @@ def test_post_with_str_float(client: TestClient):
 
 
 def test_post_with_str_float_description(client: TestClient):
-    response = client.post(
-        "/items/", json={"name": "Foo", "price": "50.5", "description": "Some Foo"}
-    )
+    response = client.post("/items/", json={"name": "Foo", "price": "50.5", "description": "Some Foo"})
     assert response.status_code == 200
     assert response.json() == {
         "name": "Foo",
@@ -199,9 +197,7 @@ def test_no_content_type_json(client: TestClient):
 
 def test_wrong_headers(client: TestClient):
     data = '{"name": "Foo", "price": 50.5}'
-    response = client.post(
-        "/items/", content=data, headers={"Content-Type": "text/plain"}
-    )
+    response = client.post("/items/", content=data, headers={"Content-Type": "text/plain"})
     assert response.status_code == 422, response.text
     assert response.json() == {
         "detail": [
@@ -214,9 +210,7 @@ def test_wrong_headers(client: TestClient):
         ]
     }
 
-    response = client.post(
-        "/items/", content=data, headers={"Content-Type": "application/geo+json-seq"}
-    )
+    response = client.post("/items/", content=data, headers={"Content-Type": "application/geo+json-seq"})
     assert response.status_code == 422, response.text
     assert response.json() == {
         "detail": [
@@ -229,9 +223,7 @@ def test_wrong_headers(client: TestClient):
         ]
     }
 
-    response = client.post(
-        "/items/", content=data, headers={"Content-Type": "application/not-really-json"}
-    )
+    response = client.post("/items/", content=data, headers={"Content-Type": "application/not-really-json"})
     assert response.status_code == 422, response.text
     assert response.json() == {
         "detail": [
@@ -269,22 +261,14 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
                         "summary": "Create Item",
                         "operationId": "create_item_items__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                     }
@@ -317,9 +301,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -334,9 +316,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },

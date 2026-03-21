@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import Body, FastAPI, Query
-from fastapi.testclient import TestClient
+from fasterapi import Body, FastAPI, Query
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 

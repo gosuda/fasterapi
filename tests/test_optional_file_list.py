@@ -1,5 +1,5 @@
-from fastapi import FastAPI, File
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, File
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 

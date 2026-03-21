@@ -1,11 +1,11 @@
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Security
-from fastapi.security import (
+from fasterapi import FastAPI, HTTPException, Security
+from fasterapi.security import (
     OAuth2PasswordBearer,
     SecurityScopes,
 )
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -58,17 +58,13 @@ def test_get_credentials():
 
 
 def test_parameterless_with_scopes():
-    response = client.get(
-        "/parameterless-with-scopes", headers={"authorization": "Bearer token"}
-    )
+    response = client.get("/parameterless-with-scopes", headers={"authorization": "Bearer token"})
     assert response.status_code == 200, response.text
     assert response.json() == {"status": "ok"}
 
 
 def test_parameterless_without_scopes():
-    response = client.get(
-        "/parameterless-without-scopes", headers={"authorization": "Bearer token"}
-    )
+    response = client.get("/parameterless-without-scopes", headers={"authorization": "Bearer token"})
     assert response.status_code == 401, response.text
     assert response.json() == {"detail": "a or b not in scopes"}
 

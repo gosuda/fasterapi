@@ -2,8 +2,8 @@ from typing import Annotated
 
 import pytest
 from dirty_equals import IsOneOf
-from fastapi import FastAPI, Form
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Form
+from fasterapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
 from .utils import get_body_model_name
@@ -182,9 +182,7 @@ class FormModelRequiredValidationAlias(BaseModel):
     p: str = Field(validation_alias="p_val_alias")
 
 
-@app.post(
-    "/model-required-validation-alias", operation_id="model_required_validation_alias"
-)
+@app.post("/model-required-validation-alias", operation_id="model_required_validation_alias")
 def read_model_required_validation_alias(
     p: Annotated[FormModelRequiredValidationAlias, Form()],
 ):

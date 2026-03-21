@@ -1,6 +1,6 @@
 import pytest
-from fastapi import FastAPI
-from fastapi.exceptions import FastAPIError
+from fasterapi import FastAPI
+from fasterapi.exceptions import FastAPIError
 
 
 class NonPydanticModel:

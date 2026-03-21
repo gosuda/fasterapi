@@ -1,5 +1,5 @@
-from fastapi import APIRouter, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import APIRouter, FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel, HttpUrl
 from starlette.responses import JSONResponse
@@ -14,9 +14,7 @@ app = FastAPI()
 callback_router = APIRouter(default_response_class=JSONResponse)
 
 
-@callback_router.get(
-    "{$callback_url}/callback/", responses={400: {"model": CustomModel}}
-)
+@callback_router.get("{$callback_url}/callback/", responses={400: {"model": CustomModel}})
 def callback_route():
     pass  # pragma: no cover
 
@@ -63,11 +61,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -81,18 +75,14 @@ def test_openapi_schema():
                                             "400": {
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/CustomModel"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/CustomModel"}
                                                     }
                                                 },
                                                 "description": "Bad Request",
                                             },
                                             "200": {
                                                 "description": "Successful Response",
-                                                "content": {
-                                                    "application/json": {"schema": {}}
-                                                },
+                                                "content": {"application/json": {"schema": {}}},
                                             },
                                         },
                                     }
@@ -117,9 +107,7 @@ def test_openapi_schema():
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -133,9 +121,7 @@ def test_openapi_schema():
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

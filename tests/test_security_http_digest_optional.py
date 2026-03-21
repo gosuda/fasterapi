@@ -1,6 +1,6 @@
-from fastapi import FastAPI, Security
-from fastapi.security import HTTPAuthorizationCredentials, HTTPDigest
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Security
+from fasterapi.security import HTTPAuthorizationCredentials, HTTPDigest
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -33,9 +33,7 @@ def test_security_http_digest_no_credentials():
 
 
 def test_security_http_digest_incorrect_scheme_credentials():
-    response = client.get(
-        "/users/me", headers={"Authorization": "Other invalidauthorization"}
-    )
+    response = client.get("/users/me", headers={"Authorization": "Other invalidauthorization"})
     assert response.status_code == 200, response.text
     assert response.json() == {"msg": "Create an account first"}
 
@@ -62,8 +60,6 @@ def test_openapi_schema():
                     }
                 }
             },
-            "components": {
-                "securitySchemes": {"HTTPDigest": {"type": "http", "scheme": "digest"}}
-            },
+            "components": {"securitySchemes": {"HTTPDigest": {"type": "http", "scheme": "digest"}}},
         }
     )

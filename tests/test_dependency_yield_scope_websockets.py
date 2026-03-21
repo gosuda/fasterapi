@@ -2,9 +2,9 @@ from contextvars import ContextVar
 from typing import Annotated, Any
 
 import pytest
-from fastapi import Depends, FastAPI, WebSocket
-from fastapi.exceptions import FastAPIError
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, WebSocket
+from fasterapi.exceptions import FastAPIError
+from fasterapi.testclient import TestClient
 
 global_context: ContextVar[dict[str, Any]] = ContextVar("global_context", default={})  # noqa: B039
 
@@ -58,16 +58,10 @@ def get_named_regular_func_session(session: SessionFuncDep) -> Any:
     return named_session, session
 
 
-BrokenSessionsDep = Annotated[
-    tuple[NamedSession, Session], Depends(get_named_func_session)
-]
-NamedSessionsFuncDep = Annotated[
-    tuple[NamedSession, Session], Depends(get_named_func_session, scope="function")
-]
+BrokenSessionsDep = Annotated[tuple[NamedSession, Session], Depends(get_named_func_session)]
+NamedSessionsFuncDep = Annotated[tuple[NamedSession, Session], Depends(get_named_func_session, scope="function")]
 
-RegularSessionsDep = Annotated[
-    tuple[NamedSession, Session], Depends(get_named_regular_func_session)
-]
+RegularSessionsDep = Annotated[tuple[NamedSession, Session], Depends(get_named_regular_func_session)]
 
 app = FastAPI()
 
@@ -91,37 +85,25 @@ async def get_stream_session(
     request_session: SessionRequestDep,
 ) -> Any:
     await websocket.accept()
-    await websocket.send_json(
-        {"func_is_open": function_session.open, "req_is_open": request_session.open}
-    )
+    await websocket.send_json({"func_is_open": function_session.open, "req_is_open": request_session.open})
 
 
 @app.websocket("/sub")
 async def get_sub(websocket: WebSocket, sessions: NamedSessionsDep) -> Any:
     await websocket.accept()
-    await websocket.send_json(
-        {"named_session_open": sessions[0].open, "session_open": sessions[1].open}
-    )
+    await websocket.send_json({"named_session_open": sessions[0].open, "session_open": sessions[1].open})
 
 
 @app.websocket("/named-function-scope")
-async def get_named_function_scope(
-    websocket: WebSocket, sessions: NamedSessionsFuncDep
-) -> Any:
+async def get_named_function_scope(websocket: WebSocket, sessions: NamedSessionsFuncDep) -> Any:
     await websocket.accept()
-    await websocket.send_json(
-        {"named_session_open": sessions[0].open, "session_open": sessions[1].open}
-    )
+    await websocket.send_json({"named_session_open": sessions[0].open, "session_open": sessions[1].open})
 
 
 @app.websocket("/regular-function-scope")
-async def get_regular_function_scope(
-    websocket: WebSocket, sessions: RegularSessionsDep
-) -> Any:
+async def get_regular_function_scope(websocket: WebSocket, sessions: RegularSessionsDep) -> Any:
     await websocket.accept()
-    await websocket.send_json(
-        {"named_session_open": sessions[0].open, "session_open": sessions[1].open}
-    )
+    await websocket.send_json({"named_session_open": sessions[0].open, "session_open": sessions[1].open})
 
 
 client = TestClient(app)
@@ -173,9 +155,7 @@ def test_broken_scope() -> None:
     ):
 
         @app.websocket("/broken-scope")
-        async def get_broken(
-            websocket: WebSocket, sessions: BrokenSessionsDep
-        ) -> Any:  # pragma: no cover
+        async def get_broken(websocket: WebSocket, sessions: BrokenSessionsDep) -> Any:  # pragma: no cover
             pass
 
 

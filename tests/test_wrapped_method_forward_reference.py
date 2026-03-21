@@ -1,7 +1,7 @@
 import functools
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 
 from .forward_reference_type import forwardref_method
 

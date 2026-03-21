@@ -1,5 +1,5 @@
-from fastapi import FastAPI, Path, Query
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Path, Query
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -58,6 +58,4 @@ def test_route_converters_query():
 
 
 def test_url_path_for_path_convertor():
-    assert (
-        app.url_path_for("path_convertor", param="some/example") == "/path/some/example"
-    )
+    assert app.url_path_for("path_convertor", param="some/example") == "/path/some/example"

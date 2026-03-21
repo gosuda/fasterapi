@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import FastAPI, Security
-from fastapi.security import HTTPBearer
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Security
+from fasterapi.security import HTTPBearer
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
@@ -19,9 +19,7 @@ class Subscription(BaseModel):
 
 
 @app.webhooks.post("new-subscription")
-def new_subscription(
-    body: Subscription, token: Annotated[str, Security(bearer_scheme)]
-):
+def new_subscription(body: Subscription, token: Annotated[str, Security(bearer_scheme)]):
     """
     When a new user subscribes to your service we'll send you a POST request with this
     data to the URL that you register for the event `new-subscription` in the dashboard.
@@ -51,13 +49,7 @@ def test_openapi_schema():
                         "description": "When a new user subscribes to your service we'll send you a POST request with this\ndata to the URL that you register for the event `new-subscription` in the dashboard.",
                         "operationId": "new_subscriptionnew_subscription_post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Subscription"
-                                    }
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Subscription"}}},
                             "required": True,
                         },
                         "responses": {
@@ -68,11 +60,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -85,9 +73,7 @@ def test_openapi_schema():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -114,9 +100,7 @@ def test_openapi_schema():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

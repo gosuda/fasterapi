@@ -1,8 +1,8 @@
 import pytest
 from dirty_equals import HasRepr
-from fastapi import Depends, FastAPI
-from fastapi.exceptions import ResponseValidationError
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.exceptions import ResponseValidationError
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -94,22 +94,12 @@ def test_openapi_schema(client: TestClient):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/ModelA"
-                                        }
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ModelA"}}},
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -125,9 +115,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -154,9 +142,7 @@ def test_openapi_schema(client: TestClient):
                         "title": "ModelB",
                         "required": ["username"],
                         "type": "object",
-                        "properties": {
-                            "username": {"title": "Username", "type": "string"}
-                        },
+                        "properties": {"username": {"title": "Username", "type": "string"}},
                     },
                     "ValidationError": {
                         "title": "ValidationError",
@@ -168,9 +154,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

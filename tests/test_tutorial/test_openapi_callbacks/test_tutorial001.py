@@ -2,7 +2,7 @@ import importlib
 from types import ModuleType
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from tests.utils import needs_py310
@@ -27,9 +27,7 @@ def get_client(mod: ModuleType):
 
 
 def test_get(client: TestClient):
-    response = client.post(
-        "/invoices/", json={"id": "fooinvoice", "customer": "John", "total": 5.3}
-    )
+    response = client.post("/invoices/", json={"id": "fooinvoice", "customer": "John", "total": 5.3})
     assert response.status_code == 200, response.text
     assert response.json() == {"msg": "Invoice received"}
 
@@ -72,11 +70,7 @@ def test_openapi_schema(client: TestClient):
                             }
                         ],
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Invoice"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Invoice"}}},
                             "required": True,
                         },
                         "responses": {
@@ -87,11 +81,7 @@ def test_openapi_schema(client: TestClient):
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -105,9 +95,7 @@ def test_openapi_schema(client: TestClient):
                                             "required": True,
                                             "content": {
                                                 "application/json": {
-                                                    "schema": {
-                                                        "$ref": "#/components/schemas/InvoiceEvent"
-                                                    }
+                                                    "schema": {"$ref": "#/components/schemas/InvoiceEvent"}
                                                 }
                                             },
                                         },
@@ -116,9 +104,7 @@ def test_openapi_schema(client: TestClient):
                                                 "description": "Successful Response",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/InvoiceEventReceived"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/InvoiceEventReceived"}
                                                     }
                                                 },
                                             },
@@ -126,9 +112,7 @@ def test_openapi_schema(client: TestClient):
                                                 "description": "Validation Error",
                                                 "content": {
                                                     "application/json": {
-                                                        "schema": {
-                                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                                        }
+                                                        "schema": {"$ref": "#/components/schemas/HTTPValidationError"}
                                                     }
                                                 },
                                             },
@@ -149,9 +133,7 @@ def test_openapi_schema(client: TestClient):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },
@@ -192,9 +174,7 @@ def test_openapi_schema(client: TestClient):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},

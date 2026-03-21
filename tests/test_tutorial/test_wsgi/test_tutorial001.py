@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 
 from docs_src.wsgi.tutorial001_py310 import app
 

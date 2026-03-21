@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Security
-from fastapi.security import OAuth2AuthorizationCodeBearer
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Security
+from fasterapi.security import OAuth2AuthorizationCodeBearer
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 oauth2_scheme = OAuth2AuthorizationCodeBearer(
@@ -53,9 +53,7 @@ def test_openapi_schema():
                                 "content": {"application/json": {"schema": {}}},
                             }
                         },
-                        "security": [
-                            {"OAuth2AuthorizationCodeBearer": ["read", "write"]}
-                        ],
+                        "security": [{"OAuth2AuthorizationCodeBearer": ["read", "write"]}],
                     }
                 }
             },

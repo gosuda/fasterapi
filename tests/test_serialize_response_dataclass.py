@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 
@@ -22,9 +22,7 @@ def get_valid():
 
 @app.get("/items/object", response_model=Item)
 def get_object():
-    return Item(
-        name="object", date=datetime(2021, 7, 26), price=1.0, owner_ids=[1, 2, 3]
-    )
+    return Item(name="object", date=datetime(2021, 7, 26), price=1.0, owner_ids=[1, 2, 3])
 
 
 @app.get("/items/coerce", response_model=Item)
@@ -57,9 +55,7 @@ def get_objectlist():
 
 @app.get("/items/no-response-model/object")
 def get_no_response_model_object():
-    return Item(
-        name="object", date=datetime(2021, 7, 26), price=1.0, owner_ids=[1, 2, 3]
-    )
+    return Item(name="object", date=datetime(2021, 7, 26), price=1.0, owner_ids=[1, 2, 3])
 
 
 @app.get("/items/no-response-model/objectlist")

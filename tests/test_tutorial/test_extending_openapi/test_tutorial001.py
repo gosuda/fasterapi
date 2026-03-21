@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from docs_src.extending_openapi.tutorial001_py310 import app
@@ -23,9 +23,7 @@ def test_openapi_schema():
                 "summary": "This is a very custom OpenAPI schema",
                 "description": "Here's a longer description of the custom **OpenAPI** schema",
                 "version": "2.5.0",
-                "x-logo": {
-                    "url": "https://fastapi.tiangolo.com/img/logo-margin/logo-teal.png"
-                },
+                "x-logo": {"url": "https://fastapi.tiangolo.com/img/logo-margin/logo-teal.png"},
             },
             "paths": {
                 "/items/": {

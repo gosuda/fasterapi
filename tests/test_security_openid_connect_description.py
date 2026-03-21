@@ -1,14 +1,12 @@
-from fastapi import Depends, FastAPI, Security
-from fastapi.security.open_id_connect_url import OpenIdConnect
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Security
+from fasterapi.security.open_id_connect_url import OpenIdConnect
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel
 
 app = FastAPI()
 
-oid = OpenIdConnect(
-    openIdConnectUrl="/openid", description="OpenIdConnect security scheme"
-)
+oid = OpenIdConnect(openIdConnectUrl="/openid", description="OpenIdConnect security scheme")
 
 
 class User(BaseModel):

@@ -3,7 +3,7 @@ from types import ModuleType
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 from ...utils import needs_py310
@@ -41,9 +41,7 @@ def test_login(mod: ModuleType):
 
 def test_login_incorrect_password(mod: ModuleType):
     client = TestClient(mod.app)
-    response = client.post(
-        "/token", data={"username": "johndoe", "password": "incorrect"}
-    )
+    response = client.post("/token", data={"username": "johndoe", "password": "incorrect"})
     assert response.status_code == 401, response.text
     assert response.json() == {"detail": "Incorrect username or password"}
 
@@ -66,9 +64,7 @@ def test_no_token(mod: ModuleType):
 def test_token(mod: ModuleType):
     client = TestClient(mod.app)
     access_token = get_access_token(client=client)
-    response = client.get(
-        "/users/me", headers={"Authorization": f"Bearer {access_token}"}
-    )
+    response = client.get("/users/me", headers={"Authorization": f"Bearer {access_token}"})
     assert response.status_code == 200, response.text
     assert response.json() == {
         "username": "johndoe",
@@ -88,18 +84,14 @@ def test_incorrect_token(mod: ModuleType):
 
 def test_incorrect_token_type(mod: ModuleType):
     client = TestClient(mod.app)
-    response = client.get(
-        "/users/me", headers={"Authorization": "Notexistent testtoken"}
-    )
+    response = client.get("/users/me", headers={"Authorization": "Notexistent testtoken"})
     assert response.status_code == 401, response.text
     assert response.json() == {"detail": "Not authenticated"}
     assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
 def test_verify_password(mod: ModuleType):
-    assert mod.verify_password(
-        "secret", mod.fake_users_db["johndoe"]["hashed_password"]
-    )
+    assert mod.verify_password("secret", mod.fake_users_db["johndoe"]["hashed_password"])
 
 
 def test_get_password_hash(mod: ModuleType):
@@ -163,12 +155,8 @@ def test_token_inactive_user(mod: ModuleType):
         "disabled": True,
     }
     with patch.dict(f"{mod.__name__}.fake_users_db", {"alice": alice_user_data}):
-        access_token = get_access_token(
-            username="alice", password="secretalice", client=client
-        )
-        response = client.get(
-            "/users/me", headers={"Authorization": f"Bearer {access_token}"}
-        )
+        access_token = get_access_token(username="alice", password="secretalice", client=client)
+        response = client.get("/users/me", headers={"Authorization": f"Bearer {access_token}"})
     assert response.status_code == 400, response.text
     assert response.json() == {"detail": "Inactive user"}
 
@@ -176,9 +164,7 @@ def test_token_inactive_user(mod: ModuleType):
 def test_read_items(mod: ModuleType):
     client = TestClient(mod.app)
     access_token = get_access_token(client=client)
-    response = client.get(
-        "/users/me/items/", headers={"Authorization": f"Bearer {access_token}"}
-    )
+    response = client.get("/users/me/items/", headers={"Authorization": f"Bearer {access_token}"})
     assert response.status_code == 200, response.text
     assert response.json() == [{"item_id": "Foo", "owner": "johndoe"}]
 
@@ -197,20 +183,12 @@ def test_openapi_schema(mod: ModuleType):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Token"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Token"}}},
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -219,9 +197,7 @@ def test_openapi_schema(mod: ModuleType):
                         "requestBody": {
                             "content": {
                                 "application/x-www-form-urlencoded": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Body_login_for_access_token_token_post"
-                                    }
+                                    "schema": {"$ref": "#/components/schemas/Body_login_for_access_token_token_post"}
                                 }
                             },
                             "required": True,
@@ -233,11 +209,7 @@ def test_openapi_schema(mod: ModuleType):
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/User"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}},
                             }
                         },
                         "summary": "Read Users Me",
@@ -332,9 +304,7 @@ def test_openapi_schema(mod: ModuleType):
                             "loc": {
                                 "title": "Location",
                                 "type": "array",
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                             },
                             "msg": {"title": "Message", "type": "string"},
                             "type": {"title": "Error Type", "type": "string"},
@@ -349,9 +319,7 @@ def test_openapi_schema(mod: ModuleType):
                             "detail": {
                                 "title": "Detail",
                                 "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                             }
                         },
                     },

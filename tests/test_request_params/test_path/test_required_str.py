@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, Path
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, Path
+from fasterapi.testclient import TestClient
 from inline_snapshot import Is, snapshot
 
 app = FastAPI()
@@ -36,9 +36,7 @@ def read_required_alias_and_validation_alias(
     ("path", "expected_name", "expected_title"),
     [
         pytest.param("/required-str/{p}", "p", "P", id="required-str"),
-        pytest.param(
-            "/required-alias/{p_alias}", "p_alias", "P Alias", id="required-alias"
-        ),
+        pytest.param("/required-alias/{p_alias}", "p_alias", "P Alias", id="required-alias"),
         pytest.param(
             "/required-validation-alias/{p_val_alias}",
             "p_val_alias",

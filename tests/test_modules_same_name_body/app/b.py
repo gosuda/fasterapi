@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body
+from fasterapi import APIRouter, Body
 
 router = APIRouter()
 

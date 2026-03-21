@@ -1,8 +1,8 @@
 from typing import Annotated
 
 import pytest
-from fastapi import FastAPI, File, UploadFile
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI, File, UploadFile
+from fasterapi.testclient import TestClient
 
 from .utils import get_body_model_name
 
@@ -166,9 +166,7 @@ def test_optional_alias_by_alias(path: str):
 # Validation alias
 
 
-@app.post(
-    "/optional-bytes-validation-alias", operation_id="optional_bytes_validation_alias"
-)
+@app.post("/optional-bytes-validation-alias", operation_id="optional_bytes_validation_alias")
 def read_optional_bytes_validation_alias(
     p: Annotated[bytes | None, File(validation_alias="p_val_alias")] = None,
 ):
@@ -262,9 +260,7 @@ def test_optional_validation_alias_by_validation_alias(path: str):
     operation_id="optional_bytes_alias_and_validation_alias",
 )
 def read_optional_bytes_alias_and_validation_alias(
-    p: Annotated[
-        bytes | None, File(alias="p_alias", validation_alias="p_val_alias")
-    ] = None,
+    p: Annotated[bytes | None, File(alias="p_alias", validation_alias="p_val_alias")] = None,
 ):
     return {"file_size": len(p) if p else None}
 
@@ -274,9 +270,7 @@ def read_optional_bytes_alias_and_validation_alias(
     operation_id="optional_uploadfile_alias_and_validation_alias",
 )
 def read_optional_uploadfile_alias_and_validation_alias(
-    p: Annotated[
-        UploadFile | None, File(alias="p_alias", validation_alias="p_val_alias")
-    ] = None,
+    p: Annotated[UploadFile | None, File(alias="p_alias", validation_alias="p_val_alias")] = None,
 ):
     return {"file_size": p.size if p else None}
 

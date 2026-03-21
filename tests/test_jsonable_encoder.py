@@ -1,7 +1,7 @@
 import warnings
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
 from math import isinf, isnan
@@ -9,9 +9,9 @@ from pathlib import PurePath, PurePosixPath, PureWindowsPath
 from typing import TypedDict
 
 import pytest
-from fastapi._compat import Undefined
-from fastapi.encoders import jsonable_encoder
-from fastapi.exceptions import PydanticV1NotSupportedError
+from fasterapi._compat import Undefined
+from fasterapi.encoders import jsonable_encoder
+from fasterapi.exceptions import PydanticV1NotSupportedError
 from pydantic import BaseModel, Field, ValidationError
 
 
@@ -145,7 +145,7 @@ def test_encode_custom_json_encoders_model_pydanticv2():
 
         @field_serializer("dt_field")
         def serialize_dt_field(self, dt):
-            return dt.replace(microsecond=0, tzinfo=timezone.utc).isoformat()
+            return dt.replace(microsecond=0, tzinfo=UTC).isoformat()
 
     class ModelWithCustomEncoderSubclass(ModelWithCustomEncoder):
         pass
@@ -189,9 +189,7 @@ def test_encode_model_with_default():
     assert jsonable_encoder(model) == {"foo": "foo", "bar": "bar", "bla": "bla"}
     assert jsonable_encoder(model, exclude_unset=True) == {"foo": "foo", "bar": "bar"}
     assert jsonable_encoder(model, exclude_defaults=True) == {"foo": "foo"}
-    assert jsonable_encoder(model, exclude_unset=True, exclude_defaults=True) == {
-        "foo": "foo"
-    }
+    assert jsonable_encoder(model, exclude_unset=True, exclude_defaults=True) == {"foo": "foo"}
     assert jsonable_encoder(model, include={"foo"}) == {"foo": "foo"}
     assert jsonable_encoder(model, exclude={"bla"}) == {"foo": "foo", "bar": "bar"}
     assert jsonable_encoder(model, include={}) == {}
@@ -211,14 +209,10 @@ def test_custom_encoders():
 
     instance = MyDict(dt_field=safe_datetime.now())
 
-    encoded_instance = jsonable_encoder(
-        instance, custom_encoder={safe_datetime: lambda o: o.strftime("%H:%M:%S")}
-    )
+    encoded_instance = jsonable_encoder(instance, custom_encoder={safe_datetime: lambda o: o.strftime("%H:%M:%S")})
     assert encoded_instance["dt_field"] == instance["dt_field"].strftime("%H:%M:%S")
 
-    encoded_instance = jsonable_encoder(
-        instance, custom_encoder={datetime: lambda o: o.strftime("%H:%M:%S")}
-    )
+    encoded_instance = jsonable_encoder(instance, custom_encoder={datetime: lambda o: o.strftime("%H:%M:%S")})
     assert encoded_instance["dt_field"] == instance["dt_field"].strftime("%H:%M:%S")
 
     encoded_instance2 = jsonable_encoder(instance)
@@ -234,9 +228,7 @@ def test_custom_enum_encoders():
 
     instance = MyEnum.ENUM_VAL_1
 
-    encoded_instance = jsonable_encoder(
-        instance, custom_encoder={MyEnum: custom_enum_encoder}
-    )
+    encoded_instance = jsonable_encoder(instance, custom_encoder={MyEnum: custom_enum_encoder})
     assert encoded_instance == custom_enum_encoder(instance)
 
 

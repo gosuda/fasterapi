@@ -1,6 +1,6 @@
-from fastapi import FastAPI
-from fastapi.params import Param
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.params import Param
+from fasterapi.testclient import TestClient
 
 app = FastAPI()
 

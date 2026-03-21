@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import FastAPI
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 from pydantic import BaseModel, computed_field
 
@@ -65,11 +65,7 @@ def test_create_item():
     response = client.post("/items/", json={"name": "Plumbus"})
     response2 = client_no.post("/items/", json={"name": "Plumbus"})
     assert response.status_code == response2.status_code == 200, response.text
-    assert (
-        response.json()
-        == response2.json()
-        == {"name": "Plumbus", "description": None, "sub": None}
-    )
+    assert response.json() == response2.json() == {"name": "Plumbus", "description": None, "sub": None}
 
 
 def test_create_item_with_sub():
@@ -175,9 +171,7 @@ def test_openapi_schema():
                                 "content": {
                                     "application/json": {
                                         "schema": {
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item-Output"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item-Output"},
                                             "type": "array",
                                             "title": "Response Read Items Items  Get",
                                         }
@@ -190,44 +184,26 @@ def test_openapi_schema():
                         "summary": "Create Item",
                         "operationId": "create_item_items__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/Item-Input"
-                                    }
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item-Input"}}},
                             "required": True,
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/Item-Output"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/Item-Output"}}
                                 },
                             },
                             "402": {
                                 "description": "Payment Required",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/Item-Output"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/Item-Output"}}
                                 },
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -241,9 +217,7 @@ def test_openapi_schema():
                             "content": {
                                 "application/json": {
                                     "schema": {
-                                        "items": {
-                                            "$ref": "#/components/schemas/Item-Input"
-                                        },
+                                        "items": {"$ref": "#/components/schemas/Item-Input"},
                                         "type": "array",
                                         "title": "Item",
                                     }
@@ -259,11 +233,7 @@ def test_openapi_schema():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -275,11 +245,7 @@ def test_openapi_schema():
                         "operationId": "create_with_computed_field_with_computed_field__post",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/WithComputedField-Input"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/WithComputedField-Input"}}
                             },
                             "required": True,
                         },
@@ -288,20 +254,14 @@ def test_openapi_schema():
                                 "description": "Successful Response",
                                 "content": {
                                     "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/WithComputedField-Output"
-                                        }
+                                        "schema": {"$ref": "#/components/schemas/WithComputedField-Output"}
                                     }
                                 },
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -313,9 +273,7 @@ def test_openapi_schema():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -419,9 +377,7 @@ def test_openapi_schema():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },
@@ -457,9 +413,7 @@ def test_openapi_schema_no_separate():
                                 "content": {
                                     "application/json": {
                                         "schema": {
-                                            "items": {
-                                                "$ref": "#/components/schemas/Item"
-                                            },
+                                            "items": {"$ref": "#/components/schemas/Item"},
                                             "type": "array",
                                             "title": "Response Read Items Items  Get",
                                         }
@@ -472,38 +426,22 @@ def test_openapi_schema_no_separate():
                         "summary": "Create Item",
                         "operationId": "create_item_items__post",
                         "requestBody": {
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/Item"}
-                                }
-                            },
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             "required": True,
                         },
                         "responses": {
                             "200": {
                                 "description": "Successful Response",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Item"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             },
                             "402": {
                                 "description": "Payment Required",
-                                "content": {
-                                    "application/json": {
-                                        "schema": {"$ref": "#/components/schemas/Item"}
-                                    }
-                                },
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}},
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -533,11 +471,7 @@ def test_openapi_schema_no_separate():
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -549,11 +483,7 @@ def test_openapi_schema_no_separate():
                         "operationId": "create_with_computed_field_with_computed_field__post",
                         "requestBody": {
                             "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "$ref": "#/components/schemas/WithComputedField-Input"
-                                    }
-                                }
+                                "application/json": {"schema": {"$ref": "#/components/schemas/WithComputedField-Input"}}
                             },
                             "required": True,
                         },
@@ -562,20 +492,14 @@ def test_openapi_schema_no_separate():
                                 "description": "Successful Response",
                                 "content": {
                                     "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/WithComputedField-Output"
-                                        }
+                                        "schema": {"$ref": "#/components/schemas/WithComputedField-Output"}
                                     }
                                 },
                             },
                             "422": {
                                 "description": "Validation Error",
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                             },
                         },
@@ -587,9 +511,7 @@ def test_openapi_schema_no_separate():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "type": "array",
                                 "title": "Detail",
                             }
@@ -657,9 +579,7 @@ def test_openapi_schema_no_separate():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "type": "array",
                                 "title": "Location",
                             },

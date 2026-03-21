@@ -2,8 +2,8 @@ from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from typing import Any
 
-from fastapi import Depends, FastAPI, Request, Response
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Request, Response
+from fasterapi.testclient import TestClient
 
 legacy_request_state_context_var: ContextVar[dict[str, Any] | None] = ContextVar(
     "legacy_request_state_context_var", default=None
@@ -20,9 +20,7 @@ async def set_up_request_state_dependency():
 
 
 @app.middleware("http")
-async def custom_middleware(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-):
+async def custom_middleware(request: Request, call_next: Callable[[Request], Awaitable[Response]]):
     response = await call_next(request)
     response.headers["custom"] = "foo"
     return response

@@ -1,7 +1,7 @@
 import importlib
 
 import pytest
-from fastapi.testclient import TestClient
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 
@@ -22,9 +22,7 @@ def test_stream_logs(client: TestClient):
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
 
-    data_lines = [
-        line for line in response.text.strip().split("\n") if line.startswith("data: ")
-    ]
+    data_lines = [line for line in response.text.strip().split("\n") if line.startswith("data: ")]
     assert len(data_lines) == 3
 
     # raw_data is sent without JSON encoding (no quotes around the string)

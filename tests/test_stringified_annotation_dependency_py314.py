@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Annotated
 
-from fastapi import Depends, FastAPI
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.testclient import TestClient
 
 from .utils import needs_py314
 

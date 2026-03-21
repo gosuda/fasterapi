@@ -1,5 +1,5 @@
-from fastapi import Depends, FastAPI, Query
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI, Query
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -47,9 +47,7 @@ def test_openapi_schema():
                     "HTTPValidationError": {
                         "properties": {
                             "detail": {
-                                "items": {
-                                    "$ref": "#/components/schemas/ValidationError"
-                                },
+                                "items": {"$ref": "#/components/schemas/ValidationError"},
                                 "title": "Detail",
                                 "type": "array",
                             }
@@ -62,9 +60,7 @@ def test_openapi_schema():
                             "ctx": {"title": "Context", "type": "object"},
                             "input": {"title": "Input"},
                             "loc": {
-                                "items": {
-                                    "anyOf": [{"type": "string"}, {"type": "integer"}]
-                                },
+                                "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                                 "title": "Location",
                                 "type": "array",
                             },
@@ -98,11 +94,7 @@ def test_openapi_schema():
                             },
                             "422": {
                                 "content": {
-                                    "application/json": {
-                                        "schema": {
-                                            "$ref": "#/components/schemas/HTTPValidationError"
-                                        }
-                                    }
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}
                                 },
                                 "description": "Validation Error",
                             },

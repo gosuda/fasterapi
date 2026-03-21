@@ -1,6 +1,6 @@
 import pytest
-from fastapi import Body, Depends, FastAPI, HTTPException
-from fastapi.testclient import TestClient
+from fasterapi import Body, Depends, FastAPI, HTTPException
+from fasterapi.testclient import TestClient
 
 initial_fake_database = {"rick": "Rick Sanchez"}
 
@@ -26,9 +26,7 @@ async def get_database():
 
 
 @app.put("/invalid-user/{user_id}")
-def put_invalid_user(
-    user_id: str, name: str = Body(), db: dict = Depends(get_database)
-):
+def put_invalid_user(user_id: str, name: str = Body(), db: dict = Depends(get_database)):
     db[user_id] = name
     raise HTTPException(status_code=400, detail="Invalid user")
 

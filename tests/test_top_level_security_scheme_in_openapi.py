@@ -1,9 +1,9 @@
 # Test security scheme at the top level, including OpenAPI
 # Ref: https://github.com/fastapi/fastapi/discussions/14263
 # Ref: https://github.com/fastapi/fastapi/issues/14271
-from fastapi import Depends, FastAPI
-from fastapi.security import HTTPBearer
-from fastapi.testclient import TestClient
+from fasterapi import Depends, FastAPI
+from fasterapi.security import HTTPBearer
+from fasterapi.testclient import TestClient
 from inline_snapshot import snapshot
 
 app = FastAPI()
@@ -53,8 +53,6 @@ def test_openapi_schema():
                     }
                 }
             },
-            "components": {
-                "securitySchemes": {"HTTPBearer": {"type": "http", "scheme": "bearer"}}
-            },
+            "components": {"securitySchemes": {"HTTPBearer": {"type": "http", "scheme": "bearer"}}},
         }
     )
