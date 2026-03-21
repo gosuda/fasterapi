@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from fastapi.security.oauth2 import OAuth2 as OAuth2
-from fastapi.security.oauth2 import OAuth2AuthorizationCodeBearer as OAuth2AuthorizationCodeBearer
-from fastapi.security.oauth2 import OAuth2PasswordBearer as OAuth2PasswordBearer
-from fastapi.security.oauth2 import OAuth2PasswordRequestForm as OAuth2PasswordRequestForm
-from fastapi.security.oauth2 import OAuth2PasswordRequestFormStrict as OAuth2PasswordRequestFormStrict
-from fastapi.security.oauth2 import SecurityScopes as SecurityScopes
+from .._vendor import export_symbols
 
 __all__ = [
     "OAuth2",
@@ -15,3 +10,5 @@ __all__ = [
     "OAuth2PasswordRequestFormStrict",
     "SecurityScopes",
 ]
+
+globals().update(export_symbols(None, "fastapi.security.oauth2", __all__))

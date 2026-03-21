@@ -14,6 +14,11 @@ categories = ["web-programming::http-server", "asynchronous"]
 name = "_fasterapi"
 crate-type = ["cdylib"]
 
+[features]
+default = []
+# Test-only PyO3 auto-init lets `cargo test --features testing --lib` link a Python interpreter.
+testing = ["pyo3/auto-initialize"]
+
 [lints.clippy]
 cargo = { level = "warn", priority = -2 }
 correctness = { level = "deny", priority = 1 }
@@ -35,7 +40,7 @@ collapsible_if = "allow"
 doc_markdown = "allow"
 
 [dependencies]
-pyo3 = { version = "0.28.2", features = ["extension-module", "experimental-async", "anyhow", "indexmap"] }
+pyo3 = { version = "0.28.2", features = ["experimental-async", "anyhow", "indexmap"] }
 pyo3-async-runtimes = { version = "0.28.0", features = ["tokio-runtime"] }
 tokio = { version = "1.50", features = ["full"] }
 hyper = { version = "1.8", features = ["server", "http1"] }

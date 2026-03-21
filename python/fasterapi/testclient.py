@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from ._vendor import ensure_vendored_packages
+from ._vendor import import_module_fallback
 
-ensure_vendored_packages()
-
-from starlette.testclient import TestClient as TestClient
+TestClient = import_module_fallback(None, "starlette.testclient").TestClient
 
 __all__ = ["TestClient"]

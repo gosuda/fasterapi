@@ -298,6 +298,23 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 #[cfg(test)]
+mod pure_tests {
+    use super::URL;
+
+    #[test]
+    fn url_string_round_trips_without_python() {
+        let url = URL::new("https://example.com/items?q=1".to_owned());
+        assert_eq!(url.__str__(), "https://example.com/items?q=1");
+    }
+
+    #[test]
+    fn url_repr_uses_starlette_style_wrapper() {
+        let url = URL::new("https://example.com".to_owned());
+        assert_eq!(url.__repr__(), "URL('https://example.com')");
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
 

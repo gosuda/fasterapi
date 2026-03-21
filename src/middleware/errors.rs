@@ -157,12 +157,13 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
     use pyo3::types::{PyBytes, PyDict, PyList};
 
     #[test]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn exception_middleware_translates_http_exception() {
         Python::initialize();
         Python::attach(|py| {

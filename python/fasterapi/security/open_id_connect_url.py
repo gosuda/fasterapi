@@ -1,5 +1,7 @@
 from __future__ import annotations
 
-from fastapi.security.open_id_connect_url import OpenIdConnect as OpenIdConnect
+from .._vendor import export_symbols
 
 __all__ = ["OpenIdConnect"]
+
+globals().update(export_symbols(None, "fastapi.security.open_id_connect_url", __all__))

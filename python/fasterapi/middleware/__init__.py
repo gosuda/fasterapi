@@ -1,1 +1,7 @@
-from starlette.middleware import Middleware as Middleware
+from __future__ import annotations
+
+from .._vendor import import_module_fallback
+
+Middleware = import_module_fallback(None, "starlette.middleware").Middleware
+
+__all__ = ["Middleware"]

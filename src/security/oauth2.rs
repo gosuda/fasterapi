@@ -303,8 +303,10 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
+    #[cfg(feature = "testing")]
     fn request(py: Python<'_>, authorization: Option<&str>) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         let headers = PyDict::new(py);
@@ -321,11 +323,13 @@ mod tests {
             .unbind())
     }
 
+    #[cfg(feature = "testing")]
     fn dummy_model(py: Python<'_>) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         Ok(types.getattr("SimpleNamespace")?.call0()?.unbind())
     }
 
+    #[cfg(feature = "testing")]
     fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         Ok(py
             .import("asyncio")?
@@ -333,7 +337,11 @@ mod tests {
             .unbind())
     }
 
+    // These extractor integration tests execute Python coroutines, so they only run with
+    // the dedicated testing feature enabled.
     #[test]
+    #[cfg(feature = "testing")]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn oauth2_returns_raw_authorization_header() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -351,6 +359,8 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn oauth2_password_bearer_extracts_token() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {

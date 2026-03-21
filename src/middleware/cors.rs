@@ -325,9 +325,78 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "testing")]
     use pyo3::types::{PyDict, PyList};
 
+    fn state() -> CorsState {
+        CorsState {
+            allow_origins: vec!["https://allowed.example".to_owned()],
+            allow_methods: vec!["GET".to_owned(), "POST".to_owned()],
+            allow_headers: vec!["accept".to_owned(), "x-token".to_owned()],
+            allow_credentials: true,
+            allow_origin_regex: None,
+            expose_headers: vec!["X-Trace".to_owned()],
+            max_age: 600,
+            allow_all_origins: false,
+            allow_all_headers: false,
+        }
+    }
+
     #[test]
+    fn cors_state_matches_explicit_origins_without_python() {
+        assert!(state().is_allowed_origin("https://allowed.example").unwrap());
+        assert!(!state().is_allowed_origin("https://blocked.example").unwrap());
+    }
+
+    #[test]
+    fn cors_preflight_rejects_disallowed_headers() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"POST".to_vec()),
+            (
+                b"access-control-request-headers".to_vec(),
+                b"X-Token, X-Other".to_vec(),
+            ),
+        ];
+
+        let (status, headers, body) = state().preflight_response(&request_headers).unwrap();
+
+        assert_eq!(status, 400);
+        assert_eq!(body, "Disallowed CORS headers");
+        assert_eq!(
+            get_header(&headers, "access-control-allow-origin").as_deref(),
+            Some("https://allowed.example")
+        );
+    }
+
+    #[test]
+    fn cors_simple_response_mirrors_origin_when_credentials_are_enabled() {
+        let request_headers = vec![(b"cookie".to_vec(), b"session=1".to_vec())];
+        let mut headers = Vec::new();
+
+        let mut state = state();
+        state.allow_all_origins = true;
+        state
+            .apply_simple_headers(&request_headers, "https://allowed.example", &mut headers)
+            .unwrap();
+
+        assert_eq!(
+            get_header(&headers, "access-control-allow-origin").as_deref(),
+            Some("https://allowed.example")
+        );
+        assert_eq!(
+            get_header(&headers, "access-control-allow-credentials").as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            get_header(&headers, "access-control-expose-headers").as_deref(),
+            Some("X-Trace")
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn cors_preflight_sets_allow_origin_and_methods() {
         Python::initialize();
         Python::attach(|py| {

@@ -71,7 +71,10 @@ mod tests {
         assert!(bt.tasks.is_empty());
     }
 
+    // Python-backed BackgroundTasks behavior is verified only when the testing feature
+    // enables PyO3 auto-initialization for unit tests in this cdylib crate.
     #[test]
+    #[cfg(feature = "testing")]
     fn test_add_task_stores_callable() {
         Python::attach(|py| {
             let mut bt = BackgroundTasks::new();
@@ -82,6 +85,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn test_call_executes_and_drains() {
         Python::attach(|py| {
             let mut bt = BackgroundTasks::new();
@@ -95,6 +99,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn test_call_with_args() {
         Python::attach(|py| {
             // Use list.append as a callable to verify args are forwarded.
@@ -112,6 +117,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn test_repr() {
         Python::attach(|py| {
             let mut bt = BackgroundTasks::new();

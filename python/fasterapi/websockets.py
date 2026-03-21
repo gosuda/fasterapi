@@ -1,11 +1,7 @@
 from __future__ import annotations
 
-from ._vendor import ensure_vendored_packages
-
-ensure_vendored_packages()
-
-from starlette.websockets import WebSocket as WebSocket
-from starlette.websockets import WebSocketDisconnect as WebSocketDisconnect
-from starlette.websockets import WebSocketState as WebSocketState
+from ._vendor import export_symbols
 
 __all__ = ["WebSocket", "WebSocketDisconnect", "WebSocketState"]
+
+globals().update(export_symbols(None, "starlette.websockets", __all__))

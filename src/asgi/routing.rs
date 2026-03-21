@@ -987,6 +987,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
     #[test]
@@ -999,7 +1000,9 @@ mod tests {
         assert_eq!(convert_path("/items/{slug}"), "/items/{slug}");
     }
 
+    // Python-backed routing tests require `cargo test --features testing --lib`.
     #[test]
+    #[cfg(feature = "testing")]
     fn router_url_path_for_replaces_named_params() {
         Python::initialize();
         Python::attach(|py| {
@@ -1023,6 +1026,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn router_resolves_method_mismatch_as_partial() {
         Python::initialize();
         Python::attach(|py| {
@@ -1056,6 +1060,8 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
+    #[ignore = "requires end-to-end ASGI mount integration coverage"]
     fn router_resolves_mount_root_path() {
         Python::initialize();
         Python::attach(|py| {

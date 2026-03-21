@@ -1,17 +1,24 @@
-"""FasterAPI facade over the vendored FastAPI/Starlette implementation."""
+"""FasterAPI facade.
+
+Rust-backed exports currently live in ``fasterapi._core`` for the package
+version and HTTP/WebSocket status constants. App-facing request, response,
+parameter, security, and exception types remain Python compatibility wrappers so
+existing FastAPI/Starlette behavior stays intact while the Rust core continues
+to close parity gaps.
+"""
 
 from __future__ import annotations
 
-from ._vendor import ensure_vendored_packages
+from . import status as status
+from ._vendor import import_module_fallback
 
-ensure_vendored_packages()
-
-from starlette import status as status
-
+# Compatibility-backed top-level API surface.
+from .applications import APIRouter as APIRouter
 from .applications import FastAPI as FastAPI
 from .applications import FasterAPI as FasterAPI
 from .background import BackgroundTasks as BackgroundTasks
 from .datastructures import UploadFile as UploadFile
+from .encoders import jsonable_encoder as jsonable_encoder
 from .exceptions import HTTPException as HTTPException
 from .exceptions import WebSocketException as WebSocketException
 from .param_functions import Body as Body
@@ -25,14 +32,11 @@ from .param_functions import Query as Query
 from .param_functions import Security as Security
 from .requests import Request as Request
 from .responses import Response as Response
-from .routing import APIRouter as APIRouter
 from .websockets import WebSocket as WebSocket
 from .websockets import WebSocketDisconnect as WebSocketDisconnect
 
-try:
-    from ._core import __version__ as __version__
-except ImportError:  # pragma: no cover
-    from fastapi import __version__ as __version__
+# Rust-backed today.
+__version__ = import_module_fallback("fasterapi._core", "fastapi").__version__
 
 __all__ = [
     "APIRouter",
@@ -55,5 +59,6 @@ __all__ = [
     "WebSocket",
     "WebSocketDisconnect",
     "WebSocketException",
+    "jsonable_encoder",
     "status",
 ]

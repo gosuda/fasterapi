@@ -435,11 +435,12 @@ mod tests {
         assert_eq!(ParamTypes::Path, ParamTypes::Path);
     }
 
+    // Param constructors need Python-owned defaults, so these tests run only with
+    // `cargo test --features testing --lib`.
     #[test]
+    #[cfg(feature = "testing")]
     fn param_defaults() {
-        // try_attach returns None when no Python interpreter is available
-        // (e.g. running `cargo test` outside Python). Silently skipped.
-        Python::try_attach(|py| {
+        Python::attach(|py| {
             let p = Param::new(
                 py, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, true, None,
@@ -452,8 +453,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn path_sets_in() {
-        Python::try_attach(|py| {
+        Python::attach(|py| {
             let (_, parent) = Path::new(
                 py, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, true, None,
@@ -463,8 +465,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn header_convert_underscores_default() {
-        Python::try_attach(|py| {
+        Python::attach(|py| {
             let (h, parent) = Header::new(
                 py, None, None, true, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, true, None,
@@ -475,8 +478,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn cookie_sets_in() {
-        Python::try_attach(|py| {
+        Python::attach(|py| {
             let (_, parent) = Cookie::new(
                 py, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, true, None,
@@ -486,8 +490,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn param_with_constraints() {
-        Python::try_attach(|py| {
+        Python::attach(|py| {
             let p = Param::new(
                 py,
                 None,

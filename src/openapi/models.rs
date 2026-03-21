@@ -689,6 +689,55 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 #[cfg(test)]
+mod pure_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn info_serialization_uses_openapi_field_names() {
+        let info = Info {
+            title: "Example API".to_owned(),
+            summary: Some("Short summary".to_owned()),
+            version: "1.0.0".to_owned(),
+            ..Info::default()
+        };
+
+        assert_eq!(
+            serde_json::to_value(&info).unwrap(),
+            json!({
+                "title": "Example API",
+                "summary": "Short summary",
+                "version": "1.0.0"
+            })
+        );
+    }
+
+    #[test]
+    fn openapi_serialization_keeps_nested_info() {
+        let spec = OpenAPI {
+            openapi: "3.1.0".to_owned(),
+            info: Info {
+                title: "Example API".to_owned(),
+                version: "1.0.0".to_owned(),
+                ..Info::default()
+            },
+            ..OpenAPI::default()
+        };
+
+        assert_eq!(
+            serde_json::to_value(&spec).unwrap(),
+            json!({
+                "openapi": "3.1.0",
+                "info": {
+                    "title": "Example API",
+                    "version": "1.0.0"
+                }
+            })
+        );
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
     use pyo3::types::PyDict;

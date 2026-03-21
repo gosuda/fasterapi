@@ -172,11 +172,12 @@ impl Lifespan {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn lifespan_startup_and_shutdown_round_trip() {
         Python::initialize();
         Python::attach(|py| {

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from ._vendor import ensure_vendored_packages
+from ._vendor import import_module_fallback
 
-ensure_vendored_packages()
-
-from fastapi.background import BackgroundTasks as BackgroundTasks
+BackgroundTasks = import_module_fallback(None, "fastapi.background").BackgroundTasks
 
 __all__ = ["BackgroundTasks"]

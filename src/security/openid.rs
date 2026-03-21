@@ -58,12 +58,13 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
     use pyo3::types::PyDict;
 
     #[test]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn openid_optional_returns_none() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {

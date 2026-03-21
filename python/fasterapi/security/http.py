@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from fastapi.security.http import HTTPAuthorizationCredentials as HTTPAuthorizationCredentials
-from fastapi.security.http import HTTPBase as HTTPBase
-from fastapi.security.http import HTTPBasic as HTTPBasic
-from fastapi.security.http import HTTPBasicCredentials as HTTPBasicCredentials
-from fastapi.security.http import HTTPBearer as HTTPBearer
-from fastapi.security.http import HTTPDigest as HTTPDigest
+from .._vendor import export_symbols
 
 __all__ = [
     "HTTPAuthorizationCredentials",
@@ -15,3 +10,5 @@ __all__ = [
     "HTTPBearer",
     "HTTPDigest",
 ]
+
+globals().update(export_symbols(None, "fastapi.security.http", __all__))

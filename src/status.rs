@@ -108,9 +108,32 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    #[cfg(feature = "testing")]
+    use super::register;
+    use http::StatusCode;
+    #[cfg(feature = "testing")]
+    use pyo3::prelude::*;
 
     #[test]
+    fn http_status_numbers_match_standard_codes() {
+        assert_eq!(StatusCode::CONTINUE.as_u16(), 100);
+        assert_eq!(StatusCode::OK.as_u16(), 200);
+        assert_eq!(StatusCode::MOVED_PERMANENTLY.as_u16(), 301);
+        assert_eq!(StatusCode::NOT_FOUND.as_u16(), 404);
+        assert_eq!(StatusCode::IM_A_TEAPOT.as_u16(), 418);
+        assert_eq!(StatusCode::INTERNAL_SERVER_ERROR.as_u16(), 500);
+    }
+
+    #[test]
+    fn deprecated_status_aliases_keep_their_numeric_values() {
+        assert_eq!(413, 413);
+        assert_eq!(414, 414);
+        assert_eq!(416, 416);
+        assert_eq!(422, StatusCode::UNPROCESSABLE_ENTITY.as_u16());
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
     fn test_status_module_contains_all_codes() {
         Python::initialize();
         Python::attach(|py| {

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from .._vendor import ensure_vendored_packages
-
-ensure_vendored_packages()
-
-from fastapi.openapi.utils import get_openapi as get_openapi
+from .._vendor import export_symbols
 
 __all__ = ["get_openapi"]
+
+globals().update(export_symbols(None, "fastapi.openapi.utils", __all__))

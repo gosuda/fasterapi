@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
+from types import ModuleType
+from typing import Any, Iterable
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _VENDOR_ROOTS = {
@@ -24,6 +27,23 @@ def _needs_reset(name: str, expected_root: Path) -> bool:
     return expected_root.resolve() not in module_paths
 
 
+def _load_path(path: str) -> Any:
+    try:
+        return importlib.import_module(path)
+    except ImportError:
+        parts = path.split(".")
+        for index in range(len(parts) - 1, 0, -1):
+            module_name = ".".join(parts[:index])
+            try:
+                target: Any = importlib.import_module(module_name)
+            except ImportError:
+                continue
+            for attr in parts[index:]:
+                target = getattr(target, attr)
+            return target
+        raise
+
+
 # Vendored dependencies live under nested repo directories. Put those package
 # roots ahead of the workspace root so imports resolve to the actual packages
 # instead of the top-level namespace directories.
@@ -36,3 +56,41 @@ def ensure_vendored_packages() -> None:
         root_str = str(root)
         if root_str not in sys.path:
             sys.path.insert(0, root_str)
+
+
+def load_vendor_module(module_name: str) -> ModuleType:
+    ensure_vendored_packages()
+    return importlib.import_module(module_name)
+
+
+def import_module_fallback(primary_module: str | None, fallback_module: str) -> Any:
+    if primary_module is not None:
+        try:
+            return _load_path(primary_module)
+        except ImportError:
+            pass
+    return load_vendor_module(fallback_module)
+
+
+def export_symbols(
+    primary_module: str | None,
+    fallback_module: str,
+    names: Iterable[str],
+) -> dict[str, Any]:
+    primary: Any = None
+    if primary_module is not None:
+        try:
+            primary = _load_path(primary_module)
+        except ImportError:
+            primary = None
+
+    fallback: ModuleType | None = None
+    exported: dict[str, Any] = {}
+    for name in names:
+        if primary is not None and hasattr(primary, name):
+            exported[name] = getattr(primary, name)
+            continue
+        if fallback is None:
+            fallback = load_vendor_module(fallback_module)
+        exported[name] = getattr(fallback, name)
+    return exported

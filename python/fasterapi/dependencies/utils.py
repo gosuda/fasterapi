@@ -1,8 +1,15 @@
-"""Dependency utilities -- delegates to vendored fastapi.dependencies.utils."""
+"""Dependency utilities delegated to vendored FastAPI with Rust helpers where available."""
 
-from fasterapi._vendor import ensure_vendored_packages as _ensure
+from __future__ import annotations
 
-_ensure()
+from fasterapi._vendor import export_symbols, import_module_fallback
 
-from fastapi.dependencies.utils import *  # noqa: E402, F401, F403
-from fastapi.dependencies.utils import get_typed_annotation  # noqa: E402, F401
+_utils = import_module_fallback(None, "fastapi.dependencies.utils")
+
+for _name, _value in vars(_utils).items():
+    if not _name.startswith("_"):
+        globals()[_name] = _value
+
+globals().update(export_symbols("fasterapi._core.di", "fastapi.dependencies.utils", ("get_typed_annotation",)))
+
+__all__ = getattr(_utils, "__all__", [name for name in globals() if not name.startswith("_")])

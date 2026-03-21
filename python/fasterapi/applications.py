@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from ._vendor import ensure_vendored_packages
+from ._vendor import import_module_fallback
 
-ensure_vendored_packages()
+_app = import_module_fallback(None, "fastapi.applications")
+_routing = import_module_fallback(None, "fastapi.routing")
 
-from fastapi.applications import FastAPI as FastAPI
-
+APIRouter = _routing.APIRouter
+FastAPI = _app.FastAPI
 FasterAPI = FastAPI
 
-__all__ = ["FastAPI", "FasterAPI"]
+__all__ = ["APIRouter", "FastAPI", "FasterAPI"]

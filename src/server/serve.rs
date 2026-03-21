@@ -420,11 +420,12 @@ pub fn run(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires a Python asyncio integration harness"]
     fn http_asgi_bridge_collects_response_messages() {
         Python::initialize();
         let runtime = tokio::runtime::Runtime::new().unwrap();

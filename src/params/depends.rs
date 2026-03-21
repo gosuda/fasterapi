@@ -124,7 +124,9 @@ mod tests {
         assert!(!d.use_cache);
     }
 
+    // Interpreter-dependent cases live behind the `testing` feature.
     #[test]
+    #[cfg(feature = "testing")]
     fn depends_with_dependency() {
         Python::try_attach(|py| {
             let obj: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
@@ -136,6 +138,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     fn depends_hash_deterministic() {
         Python::try_attach(|py| {
             let d1 = Depends::new(None, true);

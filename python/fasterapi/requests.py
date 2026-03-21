@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-from ._vendor import ensure_vendored_packages
-
-ensure_vendored_packages()
-
-from starlette.requests import HTTPConnection as HTTPConnection
-from starlette.requests import Request as Request
+from ._vendor import export_symbols
 
 __all__ = ["HTTPConnection", "Request"]
+
+globals().update(export_symbols(None, "starlette.requests", __all__))

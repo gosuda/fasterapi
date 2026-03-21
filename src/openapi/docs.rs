@@ -273,9 +273,11 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
     #[test]
+    #[cfg(feature = "testing")]
     fn swagger_ui_html_renders_defaults_and_overrides() {
         Python::initialize();
         Python::attach(|py| {

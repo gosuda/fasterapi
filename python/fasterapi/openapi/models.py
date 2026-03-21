@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from .._vendor import ensure_vendored_packages
+from .._vendor import import_module_fallback
 
-ensure_vendored_packages()
+_models = import_module_fallback(None, "fastapi.openapi.models")
 
-from fastapi.openapi.models import *  # noqa: F403
+for _name, _value in vars(_models).items():
+    if not _name.startswith("_"):
+        globals()[_name] = _value
+
+__all__ = getattr(_models, "__all__", [name for name in globals() if not name.startswith("_")])
