@@ -65,3 +65,5 @@ flate2 = "1.1.9"
 nix = { version = "0.31.2", features = ["signal", "process"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3"
+
+futures-util = "0.3"

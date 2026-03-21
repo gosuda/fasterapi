@@ -7,7 +7,8 @@ use serde::Serialize;
 
 const DEFAULT_SWAGGER_JS_URL: &str =
     "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js";
-const DEFAULT_SWAGGER_CSS_URL: &str = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css";
+const DEFAULT_SWAGGER_CSS_URL: &str =
+    "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css";
 const DEFAULT_SWAGGER_FAVICON_URL: &str = "https://fastapi.tiangolo.com/img/favicon.png";
 const DEFAULT_REDOC_JS_URL: &str =
     "https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js";
@@ -21,7 +22,8 @@ fn html_safe_json(raw_json: &str) -> String {
 }
 
 fn html_safe_json_value<T: Serialize + ?Sized>(value: &T) -> PyResult<String> {
-    let raw = serde_json::to_string(value).map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
+    let raw = serde_json::to_string(value)
+        .map_err(|err| pyo3::exceptions::PyValueError::new_err(err.to_string()))?;
     Ok(html_safe_json(&raw))
 }
 
@@ -37,7 +39,10 @@ fn swagger_ui_default_parameters() -> PyResult<IndexMap<String, String>> {
     parameters.insert("layout".to_owned(), html_safe_json_value("BaseLayout")?);
     parameters.insert("deepLinking".to_owned(), html_safe_json_value(&true)?);
     parameters.insert("showExtensions".to_owned(), html_safe_json_value(&true)?);
-    parameters.insert("showCommonExtensions".to_owned(), html_safe_json_value(&true)?);
+    parameters.insert(
+        "showCommonExtensions".to_owned(),
+        html_safe_json_value(&true)?,
+    );
     Ok(parameters)
 }
 
@@ -62,7 +67,8 @@ pub fn get_swagger_ui_html(
     if let Some(parameters) = swagger_ui_parameters {
         let parameters = parameters.bind(py).cast::<PyDict>()?;
         for (key, value) in parameters.iter() {
-            current_swagger_ui_parameters.insert(key.extract::<String>()?, html_safe_json_py(py, &value)?);
+            current_swagger_ui_parameters
+                .insert(key.extract::<String>()?, html_safe_json_py(py, &value)?);
         }
     }
 
@@ -113,9 +119,7 @@ const ui = SwaggerUIBundle({{
         );
     }
 
-    html.push_str(
-        "\n</script>\n</body>\n</html>\n",
-    );
+    html.push_str("\n</script>\n</body>\n</html>\n");
     Ok(html)
 }
 
@@ -129,7 +133,8 @@ pub fn get_redoc_html(
     with_google_fonts: bool,
 ) -> PyResult<String> {
     let redoc_js_url = redoc_js_url.unwrap_or_else(|| DEFAULT_REDOC_JS_URL.to_owned());
-    let redoc_favicon_url = redoc_favicon_url.unwrap_or_else(|| DEFAULT_REDOC_FAVICON_URL.to_owned());
+    let redoc_favicon_url =
+        redoc_favicon_url.unwrap_or_else(|| DEFAULT_REDOC_FAVICON_URL.to_owned());
 
     let mut html = format!(
         r#"<!DOCTYPE html>

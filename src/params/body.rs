@@ -395,8 +395,26 @@ mod tests {
     fn body_defaults() {
         Python::try_attach(|py| {
             let b = Body::new(
-                py, None, false, "application/json", None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, true, None,
+                py,
+                None,
+                false,
+                "application/json",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                true,
+                None,
             );
             assert_eq!(b.media_type, "application/json");
             assert!(!b.embed);

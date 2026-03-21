@@ -1,7 +1,7 @@
 use super::{
     add_vary_header, call_asgi_app, get_header, has_header, make_message_collector, message_body,
-    message_headers, message_status, message_type, messages_to_vec, remove_header,
-    replay_messages, scope_headers, scope_type, send_body, send_start, upsert_header,
+    message_headers, message_status, message_type, messages_to_vec, remove_header, replay_messages,
+    scope_headers, scope_type, send_body, send_start, upsert_header,
 };
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -110,7 +110,11 @@ impl GZipMiddleware {
             add_vary_header(&mut headers, "Accept-Encoding");
             upsert_header(&mut headers, "content-encoding", "gzip");
             remove_header(&mut headers, "content-length");
-            upsert_header(&mut headers, "content-length", &compressed.len().to_string());
+            upsert_header(
+                &mut headers,
+                "content-length",
+                &compressed.len().to_string(),
+            );
 
             send_start(&send, status, &headers).await?;
             send_body(&send, &compressed, false).await?;
@@ -121,8 +125,12 @@ impl GZipMiddleware {
 
 fn gzip_bytes(body: &[u8], compresslevel: u32) -> PyResult<Vec<u8>> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::new(compresslevel));
-    encoder.write_all(body).map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))?;
-    encoder.finish().map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))
+    encoder
+        .write_all(body)
+        .map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))?;
+    encoder
+        .finish()
+        .map_err(|err| pyo3::exceptions::PyRuntimeError::new_err(err.to_string()))
 }
 
 #[allow(dead_code)]

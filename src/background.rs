@@ -22,12 +22,7 @@ impl BackgroundTasks {
     ///
     /// Both sync and async callables are supported.
     #[pyo3(signature = (func, *args, **kwargs))]
-    fn add_task(
-        &mut self,
-        func: Py<PyAny>,
-        args: Vec<Py<PyAny>>,
-        kwargs: Option<Py<PyDict>>,
-    ) {
+    fn add_task(&mut self, func: Py<PyAny>, args: Vec<Py<PyAny>>, kwargs: Option<Py<PyDict>>) {
         self.tasks.push((func, args, kwargs));
     }
 
@@ -47,9 +42,7 @@ impl BackgroundTasks {
             let kw: Option<&Bound<'_, PyDict>> = kwargs.as_ref().map(|k: &Py<PyDict>| k.bind(py));
             let result = func.bind(py).call(args_tuple, kw)?;
 
-            let is_coro: bool = inspect
-                .call_method1("iscoroutine", (&result,))?
-                .extract()?;
+            let is_coro: bool = inspect.call_method1("iscoroutine", (&result,))?.extract()?;
             if is_coro {
                 let asyncio = py.import("asyncio")?;
                 asyncio.call_method1("run", (&result,))?;

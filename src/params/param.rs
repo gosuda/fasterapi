@@ -224,25 +224,25 @@ macro_rules! param_subtype {
         impl $name {
             #[new]
             #[pyo3(signature = (
-                default = None,
-                *,
-                alias = None,
-                title = None,
-                description = None,
-                gt = None,
-                ge = None,
-                lt = None,
-                le = None,
-                min_length = None,
-                max_length = None,
-                pattern = None,
-                discriminator = None,
-                examples = None,
-                openapi_examples = None,
-                deprecated = None,
-                include_in_schema = true,
-                json_schema_extra = None,
-            ))]
+                                                                        default = None,
+                                                                        *,
+                                                                        alias = None,
+                                                                        title = None,
+                                                                        description = None,
+                                                                        gt = None,
+                                                                        ge = None,
+                                                                        lt = None,
+                                                                        le = None,
+                                                                        min_length = None,
+                                                                        max_length = None,
+                                                                        pattern = None,
+                                                                        discriminator = None,
+                                                                        examples = None,
+                                                                        openapi_examples = None,
+                                                                        deprecated = None,
+                                                                        include_in_schema = true,
+                                                                        json_schema_extra = None,
+                                                                    ))]
             #[allow(clippy::too_many_arguments)]
             fn new(
                 py: Python<'_>,
@@ -291,19 +291,23 @@ macro_rules! param_subtype {
             fn __repr__(self_: PyRef<'_, Self>) -> String {
                 let py = self_.py();
                 let parent = self_.as_super();
-                format!(
-                    "{}({})",
-                    stringify!($name),
-                    repr_of(py, &parent.default),
-                )
+                format!("{}({})", stringify!($name), repr_of(py, &parent.default),)
             }
         }
     };
 }
 
 param_subtype!(Path, ParamTypes::Path, doc = "Path parameter descriptor.");
-param_subtype!(Query, ParamTypes::Query, doc = "Query parameter descriptor.");
-param_subtype!(Cookie, ParamTypes::Cookie, doc = "Cookie parameter descriptor.");
+param_subtype!(
+    Query,
+    ParamTypes::Query,
+    doc = "Query parameter descriptor."
+);
+param_subtype!(
+    Cookie,
+    ParamTypes::Cookie,
+    doc = "Cookie parameter descriptor."
+);
 
 // ---------------------------------------------------------------------------
 // Header — same as the others but carries `convert_underscores`
@@ -387,7 +391,12 @@ impl Header {
             include_in_schema,
             json_schema_extra,
         );
-        (Header { convert_underscores }, parent)
+        (
+            Header {
+                convert_underscores,
+            },
+            parent,
+        )
     }
 
     fn __repr__(self_: PyRef<'_, Self>) -> String {

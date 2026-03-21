@@ -58,7 +58,9 @@ fn ensure_default_headers(
     status_code: u16,
     media_type: Option<&str>,
 ) -> Vec<(String, String)> {
-    if !(headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+    if !(headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("content-length"))
         || status_code < 200
         || status_code == 204
         || status_code == 304)
@@ -66,7 +68,10 @@ fn ensure_default_headers(
         headers.push((String::from("content-length"), body.len().to_string()));
     }
     if let Some(media_type) = media_type {
-        if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-type")) {
+        if !headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        {
             headers.push((String::from("content-type"), media_type.to_owned()));
         }
     }
@@ -116,7 +121,8 @@ fn encode_stream_chunk(chunk: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
 }
 
 async fn await_python_awaitable(awaitable: Py<PyAny>) -> PyResult<Py<PyAny>> {
-    let future = Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone()))?;
+    let future =
+        Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone()))?;
     future.await
 }
 
@@ -135,7 +141,9 @@ async fn run_background(background: Option<Py<PyAny>>) -> PyResult<()> {
     let (result, is_awaitable) = Python::attach(|py| -> PyResult<(Py<PyAny>, bool)> {
         let result = background.bind(py).call0()?;
         let inspect = py.import("inspect")?;
-        let is_awaitable = inspect.call_method1("isawaitable", (&result,))?.extract::<bool>()?;
+        let is_awaitable = inspect
+            .call_method1("isawaitable", (&result,))?
+            .extract::<bool>()?;
         Ok((result.unbind(), is_awaitable))
     })?;
     if is_awaitable {
@@ -163,7 +171,12 @@ impl Response {
         background: Option<Py<PyAny>>,
     ) -> PyResult<Self> {
         let body = encode_content(py, content)?;
-        let headers = ensure_default_headers(extract_headers(py, headers)?, &body, status_code, media_type.as_deref());
+        let headers = ensure_default_headers(
+            extract_headers(py, headers)?,
+            &body,
+            status_code,
+            media_type.as_deref(),
+        );
         Ok(Self {
             body,
             status_code,
@@ -230,7 +243,10 @@ impl Response {
         let status_code = self.status_code;
         let headers = self.headers.clone();
         let body = self.body.clone();
-        let background = self.background.as_ref().map(|background| background.clone_ref(py));
+        let background = self
+            .background
+            .as_ref()
+            .map(|background| background.clone_ref(py));
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             let start_message = Python::attach(|py| {
                 let header_list = py_header_list(py, &headers)?;
@@ -367,7 +383,14 @@ impl RedirectResponse {
         let url_string = url.bind(py).str()?.to_string_lossy().into_owned();
         let mut header_pairs = extract_headers(py, headers)?;
         header_pairs.push((String::from("location"), quote_location(py, &url_string)?));
-        let parent = Response::build(py, None, status_code, Some(header_dict(py, &header_pairs)?), None, background)?;
+        let parent = Response::build(
+            py,
+            None,
+            status_code,
+            Some(header_dict(py, &header_pairs)?),
+            None,
+            background,
+        )?;
         Ok((RedirectResponse {}, parent))
     }
 }
@@ -403,7 +426,10 @@ impl StreamingResponse {
         let parent = self_.as_super();
         let status_code = parent.status_code;
         let headers = parent.headers.clone();
-        let background = parent.background.as_ref().map(|background| background.clone_ref(py));
+        let background = parent
+            .background
+            .as_ref()
+            .map(|background| background.clone_ref(py));
         let content = self_.content.clone_ref(py);
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             let start_message = Python::attach(|py| {
@@ -454,7 +480,8 @@ impl StreamingResponse {
                             send_python_message(&send, body_message).await?;
                         }
                         Err(err) => {
-                            let is_stop = Python::attach(|py| err.is_instance_of::<PyStopAsyncIteration>(py));
+                            let is_stop =
+                                Python::attach(|py| err.is_instance_of::<PyStopAsyncIteration>(py));
                             if is_stop {
                                 break;
                             }
@@ -517,7 +544,8 @@ impl FileResponse {
         background: Option<Py<PyAny>>,
     ) -> PyResult<PyClassInitializer<Self>> {
         let body = fs::read(&path).map_err(|err| PyRuntimeError::new_err(err.to_string()))?;
-        let media_type = media_type.unwrap_or(guess_media_type(py, filename.as_deref().unwrap_or(&path))?);
+        let media_type =
+            media_type.unwrap_or(guess_media_type(py, filename.as_deref().unwrap_or(&path))?);
         let mut header_pairs = extract_headers(py, headers)?;
         if let Some(filename) = &filename {
             header_pairs.push((

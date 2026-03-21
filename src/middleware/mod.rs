@@ -68,7 +68,10 @@ impl Middleware {
     }
 }
 
-fn kwargs_dict<'py>(py: Python<'py>, kwargs: &[(String, Py<PyAny>)]) -> PyResult<Bound<'py, PyDict>> {
+fn kwargs_dict<'py>(
+    py: Python<'py>,
+    kwargs: &[(String, Py<PyAny>)],
+) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     for (key, value) in kwargs {
         dict.set_item(key, value.bind(py))?;
@@ -133,7 +136,6 @@ pub(super) fn message_body(py: Python<'_>, message: &Py<PyAny>) -> PyResult<Vec<
     }
 }
 
-
 pub(super) fn get_header(headers: &[HeaderPair], name: &str) -> Option<String> {
     headers
         .iter()
@@ -181,7 +183,10 @@ pub(super) fn add_vary_header(headers: &mut Vec<HeaderPair>, value: &str) {
     headers.push((b"vary".to_vec(), value.as_bytes().to_vec()));
 }
 
-pub(super) fn mapping_to_headers(_py: Python<'_>, mapping: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<HeaderPair>> {
+pub(super) fn mapping_to_headers(
+    _py: Python<'_>,
+    mapping: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Vec<HeaderPair>> {
     let Some(mapping) = mapping else {
         return Ok(Vec::new());
     };
@@ -200,7 +205,11 @@ pub(super) fn mapping_to_headers(_py: Python<'_>, mapping: Option<&Bound<'_, PyA
 }
 
 pub(super) fn messages_to_vec(py: Python<'_>, messages: &Py<PyList>) -> PyResult<Vec<Py<PyAny>>> {
-    messages.bind(py).iter().map(|item| Ok(item.unbind())).collect()
+    messages
+        .bind(py)
+        .iter()
+        .map(|item| Ok(item.unbind()))
+        .collect()
 }
 
 fn header_list<'py>(py: Python<'py>, headers: &[HeaderPair]) -> PyResult<Bound<'py, PyList>> {
@@ -208,7 +217,10 @@ fn header_list<'py>(py: Python<'py>, headers: &[HeaderPair]) -> PyResult<Bound<'
     for (name, value) in headers {
         let tuple = PyTuple::new(
             py,
-            [PyBytes::new(py, name).into_any(), PyBytes::new(py, value).into_any()],
+            [
+                PyBytes::new(py, name).into_any(),
+                PyBytes::new(py, value).into_any(),
+            ],
         )?;
         list.append(tuple)?;
     }
@@ -260,7 +272,9 @@ pub(super) async fn call_asgi_app(
 ) -> PyResult<()> {
     let app = Python::attach(|py| app.clone_ref(py));
     let fut = Python::attach(|py| {
-        let awaitable = app.bind(py).call1((scope.bind(py), receive.bind(py), send.bind(py)))?;
+        let awaitable = app
+            .bind(py)
+            .call1((scope.bind(py), receive.bind(py), send.bind(py)))?;
         pyo3_async_runtimes::tokio::into_future(awaitable)
     })?;
     fut.await.map(|_| ())
@@ -275,8 +289,21 @@ pub(super) async fn call_async_callable(callable: &Py<PyAny>, arg: Py<PyAny>) ->
     fut.await.map(|_| ())
 }
 
-pub(super) async fn send_start(send: &Py<PyAny>, status: u16, headers: &[HeaderPair]) -> PyResult<()> {
-    let message = Python::attach(|py| message_dict(py, "http.response.start", Some(status), Some(headers), None, None))?;
+pub(super) async fn send_start(
+    send: &Py<PyAny>,
+    status: u16,
+    headers: &[HeaderPair],
+) -> PyResult<()> {
+    let message = Python::attach(|py| {
+        message_dict(
+            py,
+            "http.response.start",
+            Some(status),
+            Some(headers),
+            None,
+            None,
+        )
+    })?;
     call_async_callable(send, message).await
 }
 

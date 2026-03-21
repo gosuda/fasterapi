@@ -1,6 +1,9 @@
 use pyo3::prelude::*;
 
-use super::{cookie_value, header_value, http_exception, http_exception_obj, openapi_model, py_none, py_string, query_value};
+use super::{
+    cookie_value, header_value, http_exception, http_exception_obj, openapi_model, py_none,
+    py_string, query_value,
+};
 
 #[pyclass(eq, eq_int, from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -78,11 +81,23 @@ impl APIKeyQuery {
     ) -> PyResult<(Self, APIKeyBase)> {
         Ok((
             Self {},
-            APIKeyBase::build(py, APIKeyIn::Query, name, scheme_name, description, auto_error, "APIKeyQuery")?,
+            APIKeyBase::build(
+                py,
+                APIKeyIn::Query,
+                name,
+                scheme_name,
+                description,
+                auto_error,
+                "APIKeyQuery",
+            )?,
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let parent = self_.as_super();
         let auto_error = parent.auto_error;
         let name: String = parent.model.bind(py).getattr("name")?.extract()?;
@@ -108,11 +123,23 @@ impl APIKeyHeader {
     ) -> PyResult<(Self, APIKeyBase)> {
         Ok((
             Self {},
-            APIKeyBase::build(py, APIKeyIn::Header, name, scheme_name, description, auto_error, "APIKeyHeader")?,
+            APIKeyBase::build(
+                py,
+                APIKeyIn::Header,
+                name,
+                scheme_name,
+                description,
+                auto_error,
+                "APIKeyHeader",
+            )?,
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let parent = self_.as_super();
         let auto_error = parent.auto_error;
         let name: String = parent.model.bind(py).getattr("name")?.extract()?;
@@ -138,11 +165,23 @@ impl APIKeyCookie {
     ) -> PyResult<(Self, APIKeyBase)> {
         Ok((
             Self {},
-            APIKeyBase::build(py, APIKeyIn::Cookie, name, scheme_name, description, auto_error, "APIKeyCookie")?,
+            APIKeyBase::build(
+                py,
+                APIKeyIn::Cookie,
+                name,
+                scheme_name,
+                description,
+                auto_error,
+                "APIKeyCookie",
+            )?,
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let parent = self_.as_super();
         let auto_error = parent.auto_error;
         let name: String = parent.model.bind(py).getattr("name")?.extract()?;
@@ -197,18 +236,27 @@ mod tests {
         kwargs.set_item("headers", headers_dict)?;
         kwargs.set_item("query_params", query_dict)?;
         kwargs.set_item("cookies", cookies_dict)?;
-        Ok(types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind())
+        Ok(types
+            .getattr("SimpleNamespace")?
+            .call((), Some(&kwargs))?
+            .unbind())
     }
 
     fn dummy_model(py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         let kwargs = PyDict::new(py);
         kwargs.set_item("name", name)?;
-        Ok(types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind())
+        Ok(types
+            .getattr("SimpleNamespace")?
+            .call((), Some(&kwargs))?
+            .unbind())
     }
 
     fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        Ok(py.import("asyncio")?.call_method1("run", (&awaitable,))?.unbind())
+        Ok(py
+            .import("asyncio")?
+            .call_method1("run", (&awaitable,))?
+            .unbind())
     }
 
     #[test]
@@ -222,7 +270,8 @@ mod tests {
             };
             let scheme = Py::new(py, (APIKeyQuery {}, parent))?;
             let request = request(py, &[], &[("key", "secret")], &[])?;
-            let result = awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
+            let result =
+                awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
             assert_eq!(result.bind(py).extract::<String>()?, "secret");
             Ok(())
         })
@@ -240,7 +289,8 @@ mod tests {
             };
             let scheme = Py::new(py, (APIKeyCookie {}, parent))?;
             let request = request(py, &[], &[], &[])?;
-            let result = awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
+            let result =
+                awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
             assert!(result.bind(py).is_none());
             Ok(())
         })

@@ -203,7 +203,6 @@ fn annotation_is_empty(py: Python<'_>, annotation: &Bound<'_, PyAny>) -> PyResul
     Ok(annotation.is(&inspect.getattr("_empty")?))
 }
 
-
 struct AnalysedParam {
     annotation: Py<PyAny>,
     depends: Option<Py<PyAny>>,
@@ -348,7 +347,10 @@ fn is_scalar_annotation(py: Python<'_>, annotation: &Bound<'_, PyAny>) -> PyResu
     }
 
     let inspect = py.import("inspect")?;
-    if inspect.call_method1("isclass", (annotation,))?.extract::<bool>()? {
+    if inspect
+        .call_method1("isclass", (annotation,))?
+        .extract::<bool>()?
+    {
         let pydantic = py.import("pydantic")?;
         let issubclass = builtins.getattr("issubclass")?;
         if issubclass
@@ -365,7 +367,12 @@ fn is_scalar_annotation(py: Python<'_>, annotation: &Bound<'_, PyAny>) -> PyResu
     Ok(false)
 }
 
-fn field_alias(py: Python<'_>, name: &str, source: &str, descriptor: Option<&Py<PyAny>>) -> PyResult<String> {
+fn field_alias(
+    py: Python<'_>,
+    name: &str,
+    source: &str,
+    descriptor: Option<&Py<PyAny>>,
+) -> PyResult<String> {
     let mut alias = name.to_owned();
     if let Some(descriptor) = descriptor {
         let descriptor = descriptor.bind(py);
@@ -501,20 +508,23 @@ fn internal_get_dependant(
                 let requirement = PyDict::new(py);
                 requirement.set_item("name", &param_name)?;
                 requirement.set_item("scopes", scopes)?;
-                dependant.security_requirements.push(requirement.into_any().unbind());
+                dependant
+                    .security_requirements
+                    .push(requirement.into_any().unbind());
             }
             dependant.dependencies.push(Py::new(py, sub_dependant)?);
             continue;
         }
 
-        let mut source = param_source(py, analysed.descriptor.as_ref())?
-            .unwrap_or(if path_names.contains(&param_name) {
+        let mut source = param_source(py, analysed.descriptor.as_ref())?.unwrap_or(
+            if path_names.contains(&param_name) {
                 "path"
             } else if is_scalar_annotation(py, analysed.annotation.bind(py))? {
                 "query"
             } else {
                 "body"
-            });
+            },
+        );
         let alias = field_alias(py, &param_name, source, analysed.descriptor.as_ref())?;
         let mut required = analysed.required;
         let mut default_value = analysed.default;
@@ -550,9 +560,11 @@ fn get_typed_annotation(
 ) -> PyResult<Py<PyAny>> {
     if annotation.bind(py).extract::<String>().is_ok() {
         let builtins = py.import("builtins")?;
-        let resolved = builtins
-            .getattr("eval")?
-            .call1((annotation.bind(py), globalns.bind(py), globalns.bind(py)))?;
+        let resolved = builtins.getattr("eval")?.call1((
+            annotation.bind(py),
+            globalns.bind(py),
+            globalns.bind(py),
+        ))?;
         return Ok(resolved.unbind());
     }
     Ok(annotation)
@@ -592,10 +604,7 @@ fn get_typed_signature(py: Python<'_>, call: Py<PyAny>) -> PyResult<Py<PyAny>> {
         list.append(typed)?;
     }
 
-    Ok(inspect
-        .getattr("Signature")?
-        .call1((list,))?
-        .unbind())
+    Ok(inspect.getattr("Signature")?.call1((list,))?.unbind())
 }
 
 #[pyfunction]
@@ -635,8 +644,7 @@ fn solve_dependencies(
     let helper = load_solver_helper(py)?;
     let solve = helper.getattr("solve_dependencies_impl")?.unbind();
     let body = body.unwrap_or_else(|| py_none(py));
-    let dependency_cache =
-        dependency_cache.unwrap_or_else(|| PyDict::new(py).into_any().unbind());
+    let dependency_cache = dependency_cache.unwrap_or_else(|| PyDict::new(py).into_any().unbind());
 
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let awaitable = Python::attach(|py| -> PyResult<Py<PyAny>> {
@@ -669,9 +677,14 @@ mod tests {
     use super::*;
     use pyo3::exceptions::PyValueError;
 
-    fn module_from_code<'py>(py: Python<'py>, name: &str, code: &str) -> PyResult<Bound<'py, PyModule>> {
+    fn module_from_code<'py>(
+        py: Python<'py>,
+        name: &str,
+        code: &str,
+    ) -> PyResult<Bound<'py, PyModule>> {
         let code = CString::new(code).expect("test code must not contain NUL bytes");
-        let filename = CString::new(format!("{name}.py")).expect("filename must not contain NUL bytes");
+        let filename =
+            CString::new(format!("{name}.py")).expect("filename must not contain NUL bytes");
         let name = CString::new(name).expect("module name must not contain NUL bytes");
         PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
     }
@@ -680,11 +693,21 @@ mod tests {
     fn get_typed_annotation_resolves_forward_ref() {
         Python::initialize();
         Python::attach(|py| {
-            let module = module_from_code(py, "typed_annotation_test", "class User:\n    pass\n").unwrap();
+            let module =
+                module_from_code(py, "typed_annotation_test", "class User:\n    pass\n").unwrap();
             let globals = module.dict();
             let annotation = pyo3::types::PyString::new(py, "User").into_any().unbind();
-            let resolved = get_typed_annotation(py, annotation, globals.clone().into_any().unbind()).unwrap();
-            assert_eq!(resolved.bind(py).getattr("__name__").unwrap().extract::<String>().unwrap(), "User");
+            let resolved =
+                get_typed_annotation(py, annotation, globals.clone().into_any().unbind()).unwrap();
+            assert_eq!(
+                resolved
+                    .bind(py)
+                    .getattr("__name__")
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "User"
+            );
         });
     }
 
@@ -695,7 +718,9 @@ mod tests {
             let params_module = PyModule::new(py, "params").unwrap();
             crate::params::register(&params_module).unwrap();
             let globals = PyDict::new(py);
-            globals.set_item("Depends", params_module.getattr("Depends").unwrap()).unwrap();
+            globals
+                .set_item("Depends", params_module.getattr("Depends").unwrap())
+                .unwrap();
             let module = module_from_code(
                 py,
                 "dependant_test",

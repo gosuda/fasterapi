@@ -6,7 +6,12 @@ use super::{
 use pyo3::prelude::*;
 
 const ALL_METHODS: [&str; 7] = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"];
-const SAFELISTED_HEADERS: [&str; 4] = ["Accept", "Accept-Language", "Content-Language", "Content-Type"];
+const SAFELISTED_HEADERS: [&str; 4] = [
+    "Accept",
+    "Accept-Language",
+    "Content-Language",
+    "Content-Type",
+];
 
 #[pyclass]
 pub struct CORSMiddleware {
@@ -48,7 +53,10 @@ impl CORSMiddleware {
         let allow_all_origins = allow_origins.iter().any(|origin| origin == "*");
         let allow_all_headers = allow_headers.iter().any(|header| header == "*");
         let allow_methods = if allow_methods.iter().any(|method| method == "*") {
-            ALL_METHODS.iter().map(|method| (*method).to_owned()).collect()
+            ALL_METHODS
+                .iter()
+                .map(|method| (*method).to_owned())
+                .collect()
         } else {
             allow_methods
         };
@@ -56,7 +64,11 @@ impl CORSMiddleware {
             .iter()
             .map(|header| header.to_ascii_lowercase())
             .collect::<Vec<_>>();
-        allowed_headers.extend(allow_headers.into_iter().map(|header| header.to_ascii_lowercase()));
+        allowed_headers.extend(
+            allow_headers
+                .into_iter()
+                .map(|header| header.to_ascii_lowercase()),
+        );
         allowed_headers.sort();
         allowed_headers.dedup();
 
@@ -177,9 +189,13 @@ impl CorsState {
         })
     }
 
-    fn preflight_response(&self, request_headers: &[HeaderPair]) -> PyResult<(u16, Vec<HeaderPair>, String)> {
+    fn preflight_response(
+        &self,
+        request_headers: &[HeaderPair],
+    ) -> PyResult<(u16, Vec<HeaderPair>, String)> {
         let requested_origin = get_header(request_headers, "origin").unwrap_or_default();
-        let requested_method = get_header(request_headers, "access-control-request-method").unwrap_or_default();
+        let requested_method =
+            get_header(request_headers, "access-control-request-method").unwrap_or_default();
         let requested_headers = get_header(request_headers, "access-control-request-headers");
 
         let mut headers = Vec::new();
@@ -193,7 +209,11 @@ impl CorsState {
             "access-control-allow-methods",
             &self.allow_methods.join(", "),
         );
-        upsert_header(&mut headers, "access-control-max-age", &self.max_age.to_string());
+        upsert_header(
+            &mut headers,
+            "access-control-max-age",
+            &self.max_age.to_string(),
+        );
         if !self.allow_all_headers {
             upsert_header(
                 &mut headers,
@@ -208,23 +228,43 @@ impl CorsState {
         let mut failures = Vec::new();
         if self.is_allowed_origin(&requested_origin)? {
             if !self.allow_all_origins || self.allow_credentials {
-                upsert_header(&mut headers, "access-control-allow-origin", &requested_origin);
+                upsert_header(
+                    &mut headers,
+                    "access-control-allow-origin",
+                    &requested_origin,
+                );
             }
         } else {
             failures.push("origin");
         }
 
-        if !self.allow_methods.iter().any(|method| method == &requested_method) {
+        if !self
+            .allow_methods
+            .iter()
+            .any(|method| method == &requested_method)
+        {
             failures.push("method");
         }
 
         if self.allow_all_headers {
             if let Some(requested_headers) = requested_headers.as_deref() {
-                upsert_header(&mut headers, "access-control-allow-headers", requested_headers);
+                upsert_header(
+                    &mut headers,
+                    "access-control-allow-headers",
+                    requested_headers,
+                );
             }
         } else if let Some(requested_headers) = requested_headers.as_deref() {
-            for header in requested_headers.split(',').map(str::trim).filter(|header| !header.is_empty()) {
-                if !self.allow_headers.iter().any(|allowed| allowed.eq_ignore_ascii_case(header)) {
+            for header in requested_headers
+                .split(',')
+                .map(str::trim)
+                .filter(|header| !header.is_empty())
+            {
+                if !self
+                    .allow_headers
+                    .iter()
+                    .any(|allowed| allowed.eq_ignore_ascii_case(header))
+                {
                     failures.push("headers");
                     break;
                 }
@@ -327,15 +367,19 @@ async def app(scope, receive, send):
             let scope = PyDict::new(py);
             scope.set_item("type", "http").unwrap();
             scope.set_item("method", "OPTIONS").unwrap();
-            scope.set_item(
-                "headers",
-                vec![
-                    (b"origin".to_vec(), b"https://allowed.example".to_vec()),
-                    (b"access-control-request-method".to_vec(), b"POST".to_vec()),
-                    (b"access-control-request-headers".to_vec(), b"X-Token".to_vec()),
-                ],
-            )
-            .unwrap();
+            scope
+                .set_item(
+                    "headers",
+                    vec![
+                        (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+                        (b"access-control-request-method".to_vec(), b"POST".to_vec()),
+                        (
+                            b"access-control-request-headers".to_vec(),
+                            b"X-Token".to_vec(),
+                        ),
+                    ],
+                )
+                .unwrap();
 
             let awaitable = middleware
                 .__call__(
@@ -355,7 +399,8 @@ async def app(scope, receive, send):
             let start = messages.get_item(0).unwrap();
             let status: u16 = start.get_item("status").unwrap().extract().unwrap();
             assert_eq!(status, 200);
-            let headers: Vec<(Vec<u8>, Vec<u8>)> = start.get_item("headers").unwrap().extract().unwrap();
+            let headers: Vec<(Vec<u8>, Vec<u8>)> =
+                start.get_item("headers").unwrap().extract().unwrap();
             assert_eq!(
                 get_header(&headers, "access-control-allow-origin").unwrap(),
                 "https://allowed.example"

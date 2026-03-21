@@ -37,7 +37,10 @@ impl Depends {
             },
             None => "None".to_owned(),
         };
-        format!("Depends(dependency={dep_repr}, use_cache={})", self.use_cache)
+        format!(
+            "Depends(dependency={dep_repr}, use_cache={})",
+            self.use_cache
+        )
     }
 
     fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {

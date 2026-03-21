@@ -14,29 +14,53 @@ pub(crate) fn py_string(py: Python<'_>, value: &str) -> Py<PyAny> {
     PyString::new(py, value).into_any().unbind()
 }
 
-pub(crate) fn openapi_model<'py, F>(py: Python<'py>, class_name: &str, build: F) -> PyResult<Py<PyAny>>
+pub(crate) fn openapi_model<'py, F>(
+    py: Python<'py>,
+    class_name: &str,
+    build: F,
+) -> PyResult<Py<PyAny>>
 where
     F: FnOnce(&Bound<'py, PyDict>) -> PyResult<()>,
 {
     let kwargs = PyDict::new(py);
     build(&kwargs)?;
     let models = py.import("fastapi.openapi.models")?;
-    Ok(models.getattr(class_name)?.call((), Some(&kwargs))?.unbind())
+    Ok(models
+        .getattr(class_name)?
+        .call((), Some(&kwargs))?
+        .unbind())
 }
 
-pub(crate) fn header_value(py: Python<'_>, request: &Py<PyAny>, name: &str) -> PyResult<Option<String>> {
+pub(crate) fn header_value(
+    py: Python<'_>,
+    request: &Py<PyAny>,
+    name: &str,
+) -> PyResult<Option<String>> {
     mapping_value(py, request, "headers", name)
 }
 
-pub(crate) fn query_value(py: Python<'_>, request: &Py<PyAny>, name: &str) -> PyResult<Option<String>> {
+pub(crate) fn query_value(
+    py: Python<'_>,
+    request: &Py<PyAny>,
+    name: &str,
+) -> PyResult<Option<String>> {
     mapping_value(py, request, "query_params", name)
 }
 
-pub(crate) fn cookie_value(py: Python<'_>, request: &Py<PyAny>, name: &str) -> PyResult<Option<String>> {
+pub(crate) fn cookie_value(
+    py: Python<'_>,
+    request: &Py<PyAny>,
+    name: &str,
+) -> PyResult<Option<String>> {
     mapping_value(py, request, "cookies", name)
 }
 
-fn mapping_value(py: Python<'_>, request: &Py<PyAny>, attr: &str, name: &str) -> PyResult<Option<String>> {
+fn mapping_value(
+    py: Python<'_>,
+    request: &Py<PyAny>,
+    attr: &str,
+    name: &str,
+) -> PyResult<Option<String>> {
     let mapping = request.bind(py).getattr(attr)?;
     let value = mapping.call_method1("get", (name,))?;
     if value.is_none() {
@@ -61,7 +85,7 @@ pub(crate) fn http_exception_obj(
     status_code: u16,
     detail: &str,
     www_authenticate: &str,
- ) -> PyResult<Py<PyAny>> {
+) -> PyResult<Py<PyAny>> {
     let headers = PyDict::new(py);
     headers.set_item("WWW-Authenticate", www_authenticate)?;
     let kwargs = PyDict::new(py);
@@ -79,14 +103,10 @@ pub(crate) fn http_exception(
     status_code: u16,
     detail: &str,
     www_authenticate: &str,
- ) -> PyResult<PyErr> {
-    Ok(PyErr::from_value(http_exception_obj(
-        py,
-        status_code,
-        detail,
-        www_authenticate,
-    )?
-    .into_bound(py)))
+) -> PyResult<PyErr> {
+    Ok(PyErr::from_value(
+        http_exception_obj(py, status_code, detail, www_authenticate)?.into_bound(py),
+    ))
 }
 
 pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {

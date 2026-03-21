@@ -1,7 +1,9 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-use super::{header_value, http_exception, http_exception_obj, openapi_model, parse_authorization, py_none};
+use super::{
+    header_value, http_exception, http_exception_obj, openapi_model, parse_authorization, py_none,
+};
 
 #[pyclass(frozen)]
 pub struct HTTPBasicCredentials {
@@ -63,7 +65,14 @@ impl HTTPBase {
         description: Option<String>,
         auto_error: bool,
     ) -> PyResult<Self> {
-        Self::build(py, &scheme, scheme_name, description, auto_error, "HTTPBase")
+        Self::build(
+            py,
+            &scheme,
+            scheme_name,
+            description,
+            auto_error,
+            "HTTPBase",
+        )
     }
 
     fn make_not_authenticated_error(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -90,7 +99,14 @@ impl HTTPBase {
                         Ok(py_none(py))
                     }
                 } else {
-                    Ok(Py::new(py, HTTPAuthorizationCredentials { scheme, credentials })?.into_any())
+                    Ok(Py::new(
+                        py,
+                        HTTPAuthorizationCredentials {
+                            scheme,
+                            credentials,
+                        },
+                    )?
+                    .into_any())
                 }
             })
         })
@@ -115,15 +131,31 @@ impl HTTPBasic {
     ) -> PyResult<(Self, HTTPBase)> {
         Ok((
             Self { realm },
-            HTTPBase::build(py, "basic", scheme_name, description, auto_error, "HTTPBasic")?,
+            HTTPBase::build(
+                py,
+                "basic",
+                scheme_name,
+                description,
+                auto_error,
+                "HTTPBasic",
+            )?,
         ))
     }
 
     fn make_not_authenticated_error(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        http_exception_obj(py, 401, "Not authenticated", &basic_authenticate(self.realm.as_deref()))
+        http_exception_obj(
+            py,
+            401,
+            "Not authenticated",
+            &basic_authenticate(self.realm.as_deref()),
+        )
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let auto_error = self_.as_super().auto_error;
         let realm = self_.realm.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
@@ -136,9 +168,18 @@ impl HTTPBasic {
                 let base64 = py.import("base64")?;
                 let decoded = match base64.call_method1("b64decode", (&encoded,)) {
                     Ok(decoded) => decoded.extract::<Vec<u8>>(),
-                    Err(_) => return Err(http_exception(py, 401, "Not authenticated", &basic_authenticate(realm.as_deref()))?),
+                    Err(_) => {
+                        return Err(http_exception(
+                            py,
+                            401,
+                            "Not authenticated",
+                            &basic_authenticate(realm.as_deref()),
+                        )?);
+                    }
                 };
-                let Ok(decoded) = decoded.map_err(|_| PyValueError::new_err("invalid basic auth payload")) else {
+                let Ok(decoded) =
+                    decoded.map_err(|_| PyValueError::new_err("invalid basic auth payload"))
+                else {
                     return Err(http_exception(
                         py,
                         401,
@@ -157,17 +198,15 @@ impl HTTPBasic {
                 let (username, password) = match decoded.split_once(':') {
                     Some((username, password)) => (username.to_owned(), password.to_owned()),
                     None => {
-                        return Err(http_exception(py, 401, "Not authenticated", &basic_authenticate(realm.as_deref()))?);
+                        return Err(http_exception(
+                            py,
+                            401,
+                            "Not authenticated",
+                            &basic_authenticate(realm.as_deref()),
+                        )?);
                     }
                 };
-                Ok(Py::new(
-                    py,
-                    HTTPBasicCredentials {
-                        username,
-                        password,
-                    },
-                )?
-                .into_any())
+                Ok(Py::new(py, HTTPBasicCredentials { username, password })?.into_any())
             })
         })
     }
@@ -207,10 +246,16 @@ impl HTTPBearer {
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let auto_error = self_.as_super().auto_error;
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            Python::attach(|py| extract_http_credentials(py, &request, auto_error, "bearer", "Bearer"))
+            Python::attach(|py| {
+                extract_http_credentials(py, &request, auto_error, "bearer", "Bearer")
+            })
         })
     }
 }
@@ -230,14 +275,27 @@ impl HTTPDigest {
     ) -> PyResult<(Self, HTTPBase)> {
         Ok((
             Self {},
-            HTTPBase::build(py, "digest", scheme_name, description, auto_error, "HTTPDigest")?,
+            HTTPBase::build(
+                py,
+                "digest",
+                scheme_name,
+                description,
+                auto_error,
+                "HTTPDigest",
+            )?,
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let auto_error = self_.as_super().auto_error;
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            Python::attach(|py| extract_http_credentials(py, &request, auto_error, "digest", "Digest"))
+            Python::attach(|py| {
+                extract_http_credentials(py, &request, auto_error, "digest", "Digest")
+            })
         })
     }
 }
@@ -245,18 +303,30 @@ impl HTTPDigest {
 fn authenticate_value(scheme: &str) -> String {
     let mut chars = scheme.chars();
     match chars.next() {
-        Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str().to_ascii_lowercase()),
+        Some(first) => format!(
+            "{}{}",
+            first.to_ascii_uppercase(),
+            chars.as_str().to_ascii_lowercase()
+        ),
         None => String::from("HTTP"),
     }
 }
 
 fn basic_authenticate(realm: Option<&str>) -> String {
-    realm.map_or_else(|| String::from("Basic"), |realm| format!("Basic realm=\"{realm}\""))
+    realm.map_or_else(
+        || String::from("Basic"),
+        |realm| format!("Basic realm=\"{realm}\""),
+    )
 }
 
 fn missing_basic(py: Python<'_>, auto_error: bool, realm: Option<&str>) -> PyResult<Py<PyAny>> {
     if auto_error {
-        Err(http_exception(py, 401, "Not authenticated", &basic_authenticate(realm))?)
+        Err(http_exception(
+            py,
+            401,
+            "Not authenticated",
+            &basic_authenticate(realm),
+        )?)
     } else {
         Ok(py_none(py))
     }
@@ -271,14 +341,25 @@ fn extract_http_credentials(
 ) -> PyResult<Py<PyAny>> {
     let authorization = header_value(py, request, "Authorization")?;
     let (scheme, credentials) = parse_authorization(authorization.as_deref());
-    if authorization.is_none() || scheme.is_empty() || credentials.is_empty() || !scheme.eq_ignore_ascii_case(expected_scheme) {
+    if authorization.is_none()
+        || scheme.is_empty()
+        || credentials.is_empty()
+        || !scheme.eq_ignore_ascii_case(expected_scheme)
+    {
         if auto_error {
             Err(http_exception(py, 401, "Not authenticated", authenticate)?)
         } else {
             Ok(py_none(py))
         }
     } else {
-        Ok(Py::new(py, HTTPAuthorizationCredentials { scheme, credentials })?.into_any())
+        Ok(Py::new(
+            py,
+            HTTPAuthorizationCredentials {
+                scheme,
+                credentials,
+            },
+        )?
+        .into_any())
     }
 }
 
@@ -307,18 +388,27 @@ mod tests {
         kwargs.set_item("headers", headers_dict)?;
         kwargs.set_item("query_params", PyDict::new(py))?;
         kwargs.set_item("cookies", PyDict::new(py))?;
-        Ok(types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind())
+        Ok(types
+            .getattr("SimpleNamespace")?
+            .call((), Some(&kwargs))?
+            .unbind())
     }
 
     fn dummy_model(py: Python<'_>, scheme: &str) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         let kwargs = PyDict::new(py);
         kwargs.set_item("scheme", scheme)?;
-        Ok(types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind())
+        Ok(types
+            .getattr("SimpleNamespace")?
+            .call((), Some(&kwargs))?
+            .unbind())
     }
 
     fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        Ok(py.import("asyncio")?.call_method1("run", (&awaitable,))?.unbind())
+        Ok(py
+            .import("asyncio")?
+            .call_method1("run", (&awaitable,))?
+            .unbind())
     }
 
     #[test]
@@ -330,11 +420,26 @@ mod tests {
                 scheme_name: String::from("HTTPBasic"),
                 auto_error: true,
             };
-            let scheme = Py::new(py, (HTTPBasic { realm: Some(String::from("simple")) }, parent))?;
+            let scheme = Py::new(
+                py,
+                (
+                    HTTPBasic {
+                        realm: Some(String::from("simple")),
+                    },
+                    parent,
+                ),
+            )?;
             let request = request(py, &[("Authorization", "Basic am9objpzZWNyZXQ=")])?;
-            let result = awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
-            assert_eq!(result.bind(py).getattr("username")?.extract::<String>()?, "john");
-            assert_eq!(result.bind(py).getattr("password")?.extract::<String>()?, "secret");
+            let result =
+                awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
+            assert_eq!(
+                result.bind(py).getattr("username")?.extract::<String>()?,
+                "john"
+            );
+            assert_eq!(
+                result.bind(py).getattr("password")?.extract::<String>()?,
+                "secret"
+            );
             Ok(())
         })
         .unwrap();
@@ -351,7 +456,8 @@ mod tests {
             };
             let scheme = Py::new(py, (HTTPBearer {}, parent))?;
             let request = request(py, &[])?;
-            let result = awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
+            let result =
+                awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
             assert!(result.bind(py).is_none());
             Ok(())
         })

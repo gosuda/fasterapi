@@ -1,7 +1,10 @@
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use super::{header_value, http_exception, http_exception_obj, openapi_model, parse_authorization, py_none, py_string};
+use super::{
+    header_value, http_exception, http_exception_obj, openapi_model, parse_authorization, py_none,
+    py_string,
+};
 
 #[pyclass(subclass)]
 pub struct OAuth2 {
@@ -100,11 +103,22 @@ impl OAuth2PasswordBearer {
         })?;
         Ok((
             Self {},
-            OAuth2::build(py, flows, scheme_name, description, auto_error, "OAuth2PasswordBearer")?,
+            OAuth2::build(
+                py,
+                flows,
+                scheme_name,
+                description,
+                auto_error,
+                "OAuth2PasswordBearer",
+            )?,
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let auto_error = self_.as_super().auto_error;
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             Python::attach(|py| extract_bearer_token(py, &request, auto_error))
@@ -155,7 +169,11 @@ impl OAuth2AuthorizationCodeBearer {
         ))
     }
 
-    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __call__<'py>(
+        self_: PyRef<'py, Self>,
+        py: Python<'py>,
+        request: Py<PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let auto_error = self_.as_super().auto_error;
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             Python::attach(|py| extract_bearer_token(py, &request, auto_error))
@@ -195,7 +213,11 @@ impl OAuth2PasswordRequestForm {
             grant_type,
             username,
             password,
-            scopes: scope.unwrap_or_default().split_whitespace().map(ToOwned::to_owned).collect(),
+            scopes: scope
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(ToOwned::to_owned)
+                .collect(),
             client_id,
             client_secret,
         }
@@ -250,7 +272,11 @@ impl SecurityScopes {
     }
 }
 
-fn extract_bearer_token(py: Python<'_>, request: &Py<PyAny>, auto_error: bool) -> PyResult<Py<PyAny>> {
+fn extract_bearer_token(
+    py: Python<'_>,
+    request: &Py<PyAny>,
+    auto_error: bool,
+) -> PyResult<Py<PyAny>> {
     let authorization = header_value(py, request, "Authorization")?;
     let (scheme, token) = parse_authorization(authorization.as_deref());
     if authorization.is_none() || !scheme.eq_ignore_ascii_case("bearer") {
@@ -289,7 +315,10 @@ mod tests {
         kwargs.set_item("headers", headers)?;
         kwargs.set_item("query_params", PyDict::new(py))?;
         kwargs.set_item("cookies", PyDict::new(py))?;
-        Ok(types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind())
+        Ok(types
+            .getattr("SimpleNamespace")?
+            .call((), Some(&kwargs))?
+            .unbind())
     }
 
     fn dummy_model(py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -298,7 +327,10 @@ mod tests {
     }
 
     fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        Ok(py.import("asyncio")?.call_method1("run", (&awaitable,))?.unbind())
+        Ok(py
+            .import("asyncio")?
+            .call_method1("run", (&awaitable,))?
+            .unbind())
     }
 
     #[test]
@@ -329,7 +361,8 @@ mod tests {
             };
             let scheme = Py::new(py, (OAuth2PasswordBearer {}, parent))?;
             let request = request(py, Some("Bearer  testtoken "))?;
-            let result = awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
+            let result =
+                awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
             assert_eq!(result.bind(py).extract::<String>()?, "testtoken");
             Ok(())
         })
@@ -351,7 +384,10 @@ mod tests {
 
     #[test]
     fn security_scopes_builds_scope_str() {
-        let scopes = SecurityScopes::new(Some(vec![String::from("items:read"), String::from("users:write")]));
+        let scopes = SecurityScopes::new(Some(vec![
+            String::from("items:read"),
+            String::from("users:write"),
+        ]));
         assert_eq!(scopes.scope_str, "items:read users:write");
     }
 }

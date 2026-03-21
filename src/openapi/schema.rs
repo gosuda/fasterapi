@@ -99,7 +99,10 @@ pub fn get_openapi(
         kwargs.set_item("external_docs", external_docs.bind(py))?;
     }
 
-    Ok(utils.getattr("get_openapi")?.call((), Some(&kwargs))?.unbind())
+    Ok(utils
+        .getattr("get_openapi")?
+        .call((), Some(&kwargs))?
+        .unbind())
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

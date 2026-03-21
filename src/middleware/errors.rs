@@ -89,7 +89,8 @@ impl ExceptionMiddleware {
                     replay_messages(&send, &captured).await
                 }
                 Err(err) => {
-                    let handled = Python::attach(|py| err.matches(py, py.get_type::<HTTPException>()))?;
+                    let handled =
+                        Python::attach(|py| err.matches(py, py.get_type::<HTTPException>()))?;
                     if !handled {
                         return Err(err);
                     }
@@ -111,8 +112,14 @@ impl ExceptionMiddleware {
 
 fn plain_text_headers(body_len: usize) -> Vec<(Vec<u8>, Vec<u8>)> {
     vec![
-        (b"content-type".to_vec(), b"text/plain; charset=utf-8".to_vec()),
-        (b"content-length".to_vec(), body_len.to_string().into_bytes()),
+        (
+            b"content-type".to_vec(),
+            b"text/plain; charset=utf-8".to_vec(),
+        ),
+        (
+            b"content-length".to_vec(),
+            body_len.to_string().into_bytes(),
+        ),
     ]
 }
 
@@ -184,14 +191,15 @@ async def app(scope, receive, send):
                 )
                 .unwrap();
 
-            let middleware = ExceptionMiddleware::new(
-                globals.get_item("app").unwrap().unwrap().unbind(),
-            );
+            let middleware =
+                ExceptionMiddleware::new(globals.get_item("app").unwrap().unwrap().unbind());
 
             let scope = PyDict::new(py);
             scope.set_item("type", "http").unwrap();
             scope.set_item("method", "GET").unwrap();
-            scope.set_item("headers", Vec::<(Vec<u8>, Vec<u8>)>::new()).unwrap();
+            scope
+                .set_item("headers", Vec::<(Vec<u8>, Vec<u8>)>::new())
+                .unwrap();
 
             let awaitable = middleware
                 .__call__(

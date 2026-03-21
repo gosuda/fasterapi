@@ -72,13 +72,18 @@ mod tests {
             kwargs.set_item("headers", PyDict::new(py))?;
             kwargs.set_item("query_params", PyDict::new(py))?;
             kwargs.set_item("cookies", PyDict::new(py))?;
-            let request = types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind();
+            let request = types
+                .getattr("SimpleNamespace")?
+                .call((), Some(&kwargs))?
+                .unbind();
             let scheme = OpenIdConnect {
                 model: types.getattr("SimpleNamespace")?.call0()?.unbind(),
                 scheme_name: String::from("OpenIdConnect"),
                 auto_error: false,
             };
-            let result = py.import("asyncio")?.call_method1("run", (&scheme.__call__(py, request)?,))?;
+            let result = py
+                .import("asyncio")?
+                .call_method1("run", (&scheme.__call__(py, request)?,))?;
             assert!(result.is_none());
             Ok(())
         })

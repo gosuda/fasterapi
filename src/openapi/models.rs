@@ -2,10 +2,10 @@
 #![allow(clippy::struct_field_names)]
 
 use indexmap::IndexMap;
+use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyNone};
-use pyo3::IntoPyObject;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

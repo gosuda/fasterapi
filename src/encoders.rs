@@ -1,6 +1,7 @@
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyList, PySet, PyString,
-    PyTuple, PyType};
+use pyo3::types::{
+    PyBool, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyList, PySet, PyString, PyTuple, PyType,
+};
 
 /// Recursive core of `jsonable_encoder`. Kept as a standalone fn so the
 /// recursive call-sites don't have to thread every kwarg through macro-expanded
@@ -59,7 +60,14 @@ fn encode_value(
         kwargs.set_item("exclude_defaults", exclude_defaults)?;
         let obj_dict = obj.call_method("model_dump", (), Some(&kwargs))?;
         return encode_value(
-            py, &obj_dict, None, None, by_alias, exclude_unset, exclude_defaults, exclude_none,
+            py,
+            &obj_dict,
+            None,
+            None,
+            by_alias,
+            exclude_unset,
+            exclude_defaults,
+            exclude_none,
             None,
         );
     }
@@ -71,8 +79,15 @@ fn encode_value(
         if is_dc {
             let obj_dict = dc_mod.call_method1("asdict", (obj,))?;
             return encode_value(
-                py, &obj_dict, include, exclude, by_alias, exclude_unset, exclude_defaults,
-                exclude_none, custom_encoder,
+                py,
+                &obj_dict,
+                include,
+                exclude,
+                by_alias,
+                exclude_unset,
+                exclude_defaults,
+                exclude_none,
+                custom_encoder,
             );
         }
     }
@@ -121,11 +136,25 @@ fn encode_value(
             }
 
             let enc_key = encode_value(
-                py, &key, None, None, by_alias, exclude_unset, exclude_defaults, exclude_none,
+                py,
+                &key,
+                None,
+                None,
+                by_alias,
+                exclude_unset,
+                exclude_defaults,
+                exclude_none,
                 custom_encoder,
             )?;
             let enc_val = encode_value(
-                py, &value, None, None, by_alias, exclude_unset, exclude_defaults, exclude_none,
+                py,
+                &value,
+                None,
+                None,
+                by_alias,
+                exclude_unset,
+                exclude_defaults,
+                exclude_none,
                 custom_encoder,
             )?;
             result.set_item(enc_key, enc_val)?;
@@ -144,8 +173,15 @@ fn encode_value(
         for item in iter {
             let item = item?;
             items.push(encode_value(
-                py, &item, include, exclude, by_alias, exclude_unset, exclude_defaults,
-                exclude_none, custom_encoder,
+                py,
+                &item,
+                include,
+                exclude,
+                by_alias,
+                exclude_unset,
+                exclude_defaults,
+                exclude_none,
+                custom_encoder,
             )?);
         }
         let list = PyList::new(py, items)?;
@@ -196,14 +232,28 @@ fn encode_value(
     let builtins = py.import("builtins")?;
     if let Ok(dict_obj) = builtins.call_method1("dict", (obj,)) {
         return encode_value(
-            py, &dict_obj, include, exclude, by_alias, exclude_unset, exclude_defaults,
-            exclude_none, custom_encoder,
+            py,
+            &dict_obj,
+            include,
+            exclude,
+            by_alias,
+            exclude_unset,
+            exclude_defaults,
+            exclude_none,
+            custom_encoder,
         );
     }
     if let Ok(vars_obj) = builtins.call_method1("vars", (obj,)) {
         return encode_value(
-            py, &vars_obj, include, exclude, by_alias, exclude_unset, exclude_defaults,
-            exclude_none, custom_encoder,
+            py,
+            &vars_obj,
+            include,
+            exclude,
+            by_alias,
+            exclude_unset,
+            exclude_defaults,
+            exclude_none,
+            custom_encoder,
         );
     }
 
@@ -273,8 +323,8 @@ mod tests {
     fn test_none_returns_none() {
         Python::attach(|py| {
             let none = py.None().into_bound(py);
-            let result = encode_value(py, &none, None, None, true, false, false, false, None)
-                .unwrap();
+            let result =
+                encode_value(py, &none, None, None, true, false, false, false, None).unwrap();
             assert!(result.bind(py).is_none());
         });
     }
@@ -330,9 +380,18 @@ mod tests {
     fn test_list_encoding() {
         Python::attach(|py| {
             let list = PyList::new(py, [1i64, 2, 3]).unwrap();
-            let result =
-                encode_value(py, list.as_any(), None, None, true, false, false, false, None)
-                    .unwrap();
+            let result = encode_value(
+                py,
+                list.as_any(),
+                None,
+                None,
+                true,
+                false,
+                false,
+                false,
+                None,
+            )
+            .unwrap();
             let result_list: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();
             assert_eq!(result_list.len(), 3);
         });

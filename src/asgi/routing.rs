@@ -89,7 +89,12 @@ impl Clone for WebSocketRoute {
 impl WebSocketRoute {
     #[new]
     #[pyo3(signature = (path, endpoint, name=None))]
-    fn new(py: Python<'_>, path: &str, endpoint: Py<PyAny>, name: Option<String>) -> PyResult<Self> {
+    fn new(
+        py: Python<'_>,
+        path: &str,
+        endpoint: Py<PyAny>,
+        name: Option<String>,
+    ) -> PyResult<Self> {
         let path = validate_route_path(path)?;
         Ok(Self {
             converted_path: convert_path(&path),
@@ -188,7 +193,10 @@ impl Clone for ResolvedRoute {
             outcome: self.outcome.clone(),
             path_params: self.path_params.clone(),
             root_path: self.root_path.clone(),
-            endpoint: self.endpoint.as_ref().map(|endpoint| endpoint.clone_ref(py)),
+            endpoint: self
+                .endpoint
+                .as_ref()
+                .map(|endpoint| endpoint.clone_ref(py)),
         })
     }
 }
@@ -270,10 +278,10 @@ impl Router {
         name: Option<String>,
     ) -> PyResult<()> {
         let mount = Mount::new(py, path, app, name, None)?;
-        let endpoint = mount
-            .app
-            .as_ref()
-            .map_or_else(|| PyNone::get(py).to_owned().into_any().unbind(), |value| value.clone_ref(py));
+        let endpoint = mount.app.as_ref().map_or_else(
+            || PyNone::get(py).to_owned().into_any().unbind(),
+            |value| value.clone_ref(py),
+        );
         self.routes.push(RouteEntry {
             path: mount.path.clone(),
             converted_path: mount.path.clone(),
@@ -296,7 +304,11 @@ impl Router {
     }
 
     #[pyo3(signature = (name, **path_params))]
-    fn url_path_for(&self, name: &str, path_params: Option<&Bound<'_, PyDict>>) -> PyResult<String> {
+    fn url_path_for(
+        &self,
+        name: &str,
+        path_params: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<String> {
         for entry in &self.routes {
             if entry.name.as_deref() == Some(name) {
                 return render_path(&entry.path, path_params, entry.is_mount);
@@ -314,7 +326,10 @@ impl Router {
     ) -> PyResult<Bound<'py, PyAny>> {
         let routes = self.routes.clone();
         let redirect_slashes = self.redirect_slashes;
-        let default_response = self.default_response.as_ref().map(|value| value.clone_ref(py));
+        let default_response = self
+            .default_response
+            .as_ref()
+            .map(|value| value.clone_ref(py));
         let scope_obj = scope.clone_ref(py);
         let receive_obj = receive.clone_ref(py);
         let send_obj = send.clone_ref(py);
@@ -322,7 +337,12 @@ impl Router {
         future_into_py(py, async move {
             let resolved = Python::attach(|py| {
                 let scope_dict = scope_obj.bind(py).cast::<PyDict>()?;
-                resolve_scope_from_routes(&routes, redirect_slashes, default_response.as_ref(), scope_dict)
+                resolve_scope_from_routes(
+                    &routes,
+                    redirect_slashes,
+                    default_response.as_ref(),
+                    scope_dict,
+                )
             })?;
             execute_plan(scope_obj, receive_obj, send_obj, resolved).await?;
             Python::attach(|py| Ok(PyNone::get(py).to_owned().into_any().unbind()))
@@ -338,7 +358,13 @@ impl Router {
 
     #[allow(dead_code)]
     fn resolve_scope(&self, scope: &Bound<'_, PyDict>) -> PyResult<ResolvedRoute> {
-        resolve_scope_with_matcher(&self.matcher, &self.routes, self.redirect_slashes, self.default_response.as_ref(), scope)
+        resolve_scope_with_matcher(
+            &self.matcher,
+            &self.routes,
+            self.redirect_slashes,
+            self.default_response.as_ref(),
+            scope,
+        )
     }
 }
 
@@ -351,7 +377,9 @@ fn validate_route_path(path: &str) -> PyResult<String> {
 
 fn normalize_mount_path(path: &str) -> PyResult<String> {
     if !path.is_empty() && !path.starts_with('/') {
-        return Err(PyValueError::new_err("Mount paths must be empty or start with '/'."));
+        return Err(PyValueError::new_err(
+            "Mount paths must be empty or start with '/'.",
+        ));
     }
     if path.is_empty() || path == "/" {
         return Ok(path.to_owned());
@@ -375,7 +403,11 @@ fn normalize_methods(methods: Option<Vec<String>>) -> Option<Vec<String>> {
     }
 }
 
-fn infer_name(py: Python<'_>, endpoint: &Py<PyAny>, explicit: Option<String>) -> PyResult<Option<String>> {
+fn infer_name(
+    py: Python<'_>,
+    endpoint: &Py<PyAny>,
+    explicit: Option<String>,
+) -> PyResult<Option<String>> {
     if explicit.is_some() {
         return Ok(explicit);
     }
@@ -443,13 +475,19 @@ fn extract_param_specs(path: &str) -> Vec<(String, Option<String>)> {
         }
         let (name, kind) = param
             .split_once(':')
-            .map_or((param.as_str(), None), |(name, kind)| (name, Some(kind.to_owned())));
+            .map_or((param.as_str(), None), |(name, kind)| {
+                (name, Some(kind.to_owned()))
+            });
         specs.push((name.to_owned(), kind));
     }
     specs
 }
 
-fn render_path(path: &str, path_params: Option<&Bound<'_, PyDict>>, is_mount: bool) -> PyResult<String> {
+fn render_path(
+    path: &str,
+    path_params: Option<&Bound<'_, PyDict>>,
+    is_mount: bool,
+) -> PyResult<String> {
     let params = path_params.ok_or_else(|| PyKeyError::new_err("Missing path parameters."))?;
     let expected = extract_param_specs(path);
     let expected_names: BTreeSet<&str> = expected.iter().map(|(name, _)| name.as_str()).collect();
@@ -458,9 +496,13 @@ fn render_path(path: &str, path_params: Option<&Bound<'_, PyDict>>, is_mount: bo
         .map(|(key, _)| key.extract::<String>())
         .collect::<PyResult<_>>()?;
     if expected_names.len() != seen_names.len()
-        || expected_names.iter().any(|name| !seen_names.contains(*name))
+        || expected_names
+            .iter()
+            .any(|name| !seen_names.contains(*name))
     {
-        return Err(PyKeyError::new_err("Path parameters do not match route definition."));
+        return Err(PyKeyError::new_err(
+            "Path parameters do not match route definition.",
+        ));
     }
 
     let mut rendered = path.to_owned();
@@ -472,9 +514,10 @@ fn render_path(path: &str, path_params: Option<&Bound<'_, PyDict>>, is_mount: bo
         if is_mount && name == "path" {
             text = text.trim_start_matches('/').to_owned();
         }
-        let placeholder = kind
-            .as_deref()
-            .map_or_else(|| format!("{{{name}}}"), |kind| format!("{{{name}:{kind}}}"));
+        let placeholder = kind.as_deref().map_or_else(
+            || format!("{{{name}}}"),
+            |kind| format!("{{{name}:{kind}}}"),
+        );
         rendered = rendered.replace(&placeholder, &text);
     }
     Ok(rendered)
@@ -493,10 +536,14 @@ fn build_matcher(routes: &[RouteEntry]) -> PyResult<MatchitRouter<usize>> {
     Ok(matcher)
 }
 
-fn insert_match_route(matcher: &mut MatchitRouter<usize>, pattern: &str, index: usize) -> PyResult<()> {
-    matcher
-        .insert(pattern, index)
-        .map_err(|error| PyValueError::new_err(format!("Invalid route pattern {pattern:?}: {error}")))
+fn insert_match_route(
+    matcher: &mut MatchitRouter<usize>,
+    pattern: &str,
+    index: usize,
+) -> PyResult<()> {
+    matcher.insert(pattern, index).map_err(|error| {
+        PyValueError::new_err(format!("Invalid route pattern {pattern:?}: {error}"))
+    })
 }
 
 fn mount_exact_pattern(path: &str) -> String {
@@ -535,7 +582,13 @@ fn resolve_scope_with_matcher(
     let route_path = get_route_path(scope)?;
 
     if let Ok(matched) = matcher.at(&route_path) {
-        return resolve_match(scope, routes, &route_path, *matched.value, matched.params.iter().collect());
+        return resolve_match(
+            scope,
+            routes,
+            &route_path,
+            *matched.value,
+            matched.params.iter().collect(),
+        );
     }
 
     if scope_type == "http" && redirect_slashes && route_path != "/" {
@@ -687,7 +740,10 @@ fn resolve_match(
     })
 }
 
-fn collect_path_params<'a>(params: impl Iterator<Item = (&'a str, &'a str)>, is_mount: bool) -> BTreeMap<String, String> {
+fn collect_path_params<'a>(
+    params: impl Iterator<Item = (&'a str, &'a str)>,
+    is_mount: bool,
+) -> BTreeMap<String, String> {
     let mut collected = BTreeMap::new();
     for (name, value) in params {
         if is_mount && name == MOUNT_REST_PARAM {
@@ -698,11 +754,18 @@ fn collect_path_params<'a>(params: impl Iterator<Item = (&'a str, &'a str)>, is_
     collected
 }
 
-fn matched_mount_path<'a>(route_path: &str, mount_path: &str, params: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+fn matched_mount_path<'a>(
+    route_path: &str,
+    mount_path: &str,
+    params: impl Iterator<Item = (&'a str, &'a str)>,
+) -> String {
     if route_path == mount_path || (mount_path.is_empty() && route_path == "/") {
         return mount_path.to_owned();
     }
-    if let Some((_, rest)) = params.into_iter().find(|(name, _)| *name == MOUNT_REST_PARAM) {
+    if let Some((_, rest)) = params
+        .into_iter()
+        .find(|(name, _)| *name == MOUNT_REST_PARAM)
+    {
         if rest.is_empty() {
             return mount_path.to_owned();
         }
@@ -781,7 +844,12 @@ async fn execute_plan(
                 .ok_or_else(|| PyRuntimeError::new_err("Dispatch plan missing endpoint."))?;
             let awaitable = Python::attach(|py| {
                 let scope_dict = scope.bind(py).cast::<PyDict>()?;
-                apply_scope_updates(scope_dict, &resolved.path_params, resolved.root_path.as_deref(), &endpoint)?;
+                apply_scope_updates(
+                    scope_dict,
+                    &resolved.path_params,
+                    resolved.root_path.as_deref(),
+                    &endpoint,
+                )?;
                 let result = endpoint.bind(py).call1((
                     scope.clone_ref(py),
                     receive.clone_ref(py),
@@ -976,8 +1044,14 @@ mod tests {
             scope.set_item("method", "POST").unwrap();
 
             let resolved = router.resolve_scope(&scope).unwrap();
-            assert!(matches!(resolved.outcome, MatchOutcome::MethodNotAllowed { .. }));
-            assert_eq!(resolved.path_params.get("item_id"), Some(&"abc".to_string()));
+            assert!(matches!(
+                resolved.outcome,
+                MatchOutcome::MethodNotAllowed { .. }
+            ));
+            assert_eq!(
+                resolved.path_params.get("item_id"),
+                Some(&"abc".to_string())
+            );
         });
     }
 
@@ -987,7 +1061,9 @@ mod tests {
         Python::attach(|py| {
             let app = PyNone::get(py).to_owned().into_any().unbind();
             let mut router = Router::new(true, None);
-            router.mount(py, "/api", Some(app), Some("api".into())).unwrap();
+            router
+                .mount(py, "/api", Some(app), Some("api".into()))
+                .unwrap();
 
             let scope = PyDict::new(py);
             scope.set_item("type", "http").unwrap();

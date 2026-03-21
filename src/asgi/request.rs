@@ -102,7 +102,8 @@ fn parse_cookies(cookie_header: &str) -> Vec<(String, String)> {
 }
 
 async fn await_python_awaitable(awaitable: Py<PyAny>) -> PyResult<Py<PyAny>> {
-    let future = Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone()))?;
+    let future =
+        Python::attach(|py| pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone()))?;
     future.await
 }
 
@@ -167,11 +168,17 @@ impl Headers {
     }
 
     fn keys(&self) -> Vec<String> {
-        self.raw.iter().map(|(name, _)| decode_latin1(name)).collect()
+        self.raw
+            .iter()
+            .map(|(name, _)| decode_latin1(name))
+            .collect()
     }
 
     fn values(&self) -> Vec<String> {
-        self.raw.iter().map(|(_, value)| decode_latin1(value)).collect()
+        self.raw
+            .iter()
+            .map(|(_, value)| decode_latin1(value))
+            .collect()
     }
 
     fn items(&self) -> Vec<(String, String)> {
@@ -238,7 +245,9 @@ impl QueryParams {
                 if let Ok(bytes) = query_string.extract::<Vec<u8>>() {
                     Ok(Self::from_bytes(&bytes))
                 } else {
-                    Ok(Self::from_bytes(query_string.extract::<String>()?.as_bytes()))
+                    Ok(Self::from_bytes(
+                        query_string.extract::<String>()?.as_bytes(),
+                    ))
                 }
             }
             None => Ok(Self::default()),
@@ -308,14 +317,21 @@ pub struct Request {
 impl Request {
     #[new]
     #[pyo3(signature = (scope, receive, send=None))]
-    fn new(py: Python<'_>, scope: Py<PyAny>, receive: Py<PyAny>, send: Option<Py<PyAny>>) -> PyResult<Self> {
+    fn new(
+        py: Python<'_>,
+        scope: Py<PyAny>,
+        receive: Py<PyAny>,
+        send: Option<Py<PyAny>>,
+    ) -> PyResult<Self> {
         let scope_dict = scope_dict(scope.bind(py))?;
         let scope_type = match scope_dict.get_item("type")? {
             Some(value) => value.extract::<String>()?,
             None => String::new(),
         };
         if scope_type != "http" {
-            return Err(PyRuntimeError::new_err("Request scope must be of type 'http'"));
+            return Err(PyRuntimeError::new_err(
+                "Request scope must be of type 'http'",
+            ));
         }
         Ok(Self {
             scope,
@@ -462,11 +478,12 @@ impl Request {
 
             let mut body = Vec::new();
             loop {
-                let message = await_python_awaitable(Python::attach(|py| -> PyResult<Py<PyAny>> {
-                    let awaitable = receive.bind(py).call0()?;
-                    Ok(awaitable.unbind())
-                })?)
-                .await?;
+                let message =
+                    await_python_awaitable(Python::attach(|py| -> PyResult<Py<PyAny>> {
+                        let awaitable = receive.bind(py).call0()?;
+                        Ok(awaitable.unbind())
+                    })?)
+                    .await?;
 
                 let mut should_stop = false;
                 let mut saw_disconnect = false;
@@ -555,15 +572,15 @@ impl Request {
         let stream_fn = locals
             .get_item("_request_stream")?
             .ok_or_else(|| PyRuntimeError::new_err("Failed to construct request stream"))?;
-        stream_fn.call1((
-            locals
-                .get_item("body_future")?
-                .ok_or_else(|| PyRuntimeError::new_err("Missing request body future"))?,
-        ))
+        stream_fn.call1((locals
+            .get_item("body_future")?
+            .ok_or_else(|| PyRuntimeError::new_err("Missing request body future"))?,))
     }
 
     fn close<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        pyo3_async_runtimes::tokio::future_into_py(py, async move { Python::attach(|py| Ok(py_none(py))) })
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            Python::attach(|py| Ok(py_none(py)))
+        })
     }
 
     fn is_disconnected<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
