@@ -1,0 +1,357 @@
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+
+use super::{header_value, http_exception, http_exception_obj, openapi_model, parse_authorization, py_none, py_string};
+
+#[pyclass(subclass)]
+pub struct OAuth2 {
+    #[pyo3(get)]
+    pub model: Py<PyAny>,
+    #[pyo3(get)]
+    pub scheme_name: String,
+    auto_error: bool,
+}
+
+impl OAuth2 {
+    fn build(
+        py: Python<'_>,
+        flows: Py<PyAny>,
+        scheme_name: Option<String>,
+        description: Option<String>,
+        auto_error: bool,
+        class_name: &str,
+    ) -> PyResult<Self> {
+        let model = openapi_model(py, "OAuth2", |kwargs| {
+            kwargs.set_item("flows", flows.bind(py))?;
+            if let Some(description) = &description {
+                kwargs.set_item("description", description)?;
+            }
+            Ok(())
+        })?;
+        Ok(Self {
+            model,
+            scheme_name: scheme_name.unwrap_or_else(|| class_name.to_owned()),
+            auto_error,
+        })
+    }
+}
+
+#[pymethods]
+impl OAuth2 {
+    #[new]
+    #[pyo3(signature = (*, flows=None, scheme_name=None, description=None, auto_error=true))]
+    fn new(
+        py: Python<'_>,
+        flows: Option<Py<PyAny>>,
+        scheme_name: Option<String>,
+        description: Option<String>,
+        auto_error: bool,
+    ) -> PyResult<Self> {
+        let flows = match flows {
+            Some(flows) => flows,
+            None => openapi_model(py, "OAuthFlows", |_| Ok(()))?,
+        };
+        Self::build(py, flows, scheme_name, description, auto_error, "OAuth2")
+    }
+
+    fn make_not_authenticated_error(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        http_exception_obj(py, 401, "Not authenticated", "Bearer")
+    }
+
+    fn __call__<'py>(&self, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let auto_error = self.auto_error;
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            Python::attach(|py| match header_value(py, &request, "Authorization")? {
+                Some(value) => Ok(py_string(py, &value)),
+                None if auto_error => Err(http_exception(py, 401, "Not authenticated", "Bearer")?),
+                None => Ok(py_none(py)),
+            })
+        })
+    }
+}
+
+#[pyclass(extends = OAuth2)]
+pub struct OAuth2PasswordBearer {}
+
+#[pymethods]
+impl OAuth2PasswordBearer {
+    #[new]
+    #[allow(non_snake_case)]
+    #[pyo3(signature = (*, tokenUrl, scheme_name=None, scopes=None, description=None, auto_error=true, refreshUrl=None))]
+    fn new(
+        py: Python<'_>,
+        tokenUrl: String,
+        scheme_name: Option<String>,
+        scopes: Option<Py<PyAny>>,
+        description: Option<String>,
+        auto_error: bool,
+        refreshUrl: Option<String>,
+    ) -> PyResult<(Self, OAuth2)> {
+        let scopes = scopes.unwrap_or_else(|| PyDict::new(py).into_any().unbind());
+        let flows = openapi_model(py, "OAuthFlows", |kwargs| {
+            let password = PyDict::new(py);
+            password.set_item("tokenUrl", &tokenUrl)?;
+            if let Some(refresh_url) = &refreshUrl {
+                password.set_item("refreshUrl", refresh_url)?;
+            }
+            password.set_item("scopes", scopes.bind(py))?;
+            kwargs.set_item("password", password)?;
+            Ok(())
+        })?;
+        Ok((
+            Self {},
+            OAuth2::build(py, flows, scheme_name, description, auto_error, "OAuth2PasswordBearer")?,
+        ))
+    }
+
+    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let auto_error = self_.as_super().auto_error;
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            Python::attach(|py| extract_bearer_token(py, &request, auto_error))
+        })
+    }
+}
+
+#[pyclass(extends = OAuth2)]
+pub struct OAuth2AuthorizationCodeBearer {}
+
+#[pymethods]
+impl OAuth2AuthorizationCodeBearer {
+    #[new]
+    #[allow(non_snake_case)]
+    #[pyo3(signature = (*, authorizationUrl, tokenUrl, refreshUrl=None, scheme_name=None, scopes=None, description=None, auto_error=true))]
+    fn new(
+        py: Python<'_>,
+        authorizationUrl: String,
+        tokenUrl: String,
+        refreshUrl: Option<String>,
+        scheme_name: Option<String>,
+        scopes: Option<Py<PyAny>>,
+        description: Option<String>,
+        auto_error: bool,
+    ) -> PyResult<(Self, OAuth2)> {
+        let scopes = scopes.unwrap_or_else(|| PyDict::new(py).into_any().unbind());
+        let flows = openapi_model(py, "OAuthFlows", |kwargs| {
+            let authorization_code = PyDict::new(py);
+            authorization_code.set_item("authorizationUrl", &authorizationUrl)?;
+            authorization_code.set_item("tokenUrl", &tokenUrl)?;
+            if let Some(refresh_url) = &refreshUrl {
+                authorization_code.set_item("refreshUrl", refresh_url)?;
+            }
+            authorization_code.set_item("scopes", scopes.bind(py))?;
+            kwargs.set_item("authorizationCode", authorization_code)?;
+            Ok(())
+        })?;
+        Ok((
+            Self {},
+            OAuth2::build(
+                py,
+                flows,
+                scheme_name,
+                description,
+                auto_error,
+                "OAuth2AuthorizationCodeBearer",
+            )?,
+        ))
+    }
+
+    fn __call__<'py>(self_: PyRef<'py, Self>, py: Python<'py>, request: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let auto_error = self_.as_super().auto_error;
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            Python::attach(|py| extract_bearer_token(py, &request, auto_error))
+        })
+    }
+}
+
+#[pyclass(subclass)]
+pub struct OAuth2PasswordRequestForm {
+    #[pyo3(get)]
+    pub grant_type: Option<String>,
+    #[pyo3(get)]
+    pub username: String,
+    #[pyo3(get)]
+    pub password: String,
+    #[pyo3(get)]
+    pub scopes: Vec<String>,
+    #[pyo3(get)]
+    pub client_id: Option<String>,
+    #[pyo3(get)]
+    pub client_secret: Option<String>,
+}
+
+#[pymethods]
+impl OAuth2PasswordRequestForm {
+    #[new]
+    #[pyo3(signature = (*, grant_type=None, username, password, scope=None, client_id=None, client_secret=None))]
+    fn new(
+        grant_type: Option<String>,
+        username: String,
+        password: String,
+        scope: Option<String>,
+        client_id: Option<String>,
+        client_secret: Option<String>,
+    ) -> Self {
+        Self {
+            grant_type,
+            username,
+            password,
+            scopes: scope.unwrap_or_default().split_whitespace().map(ToOwned::to_owned).collect(),
+            client_id,
+            client_secret,
+        }
+    }
+}
+
+#[pyclass(extends = OAuth2PasswordRequestForm)]
+pub struct OAuth2PasswordRequestFormStrict {}
+
+#[pymethods]
+impl OAuth2PasswordRequestFormStrict {
+    #[new]
+    #[pyo3(signature = (*, grant_type, username, password, scope=None, client_id=None, client_secret=None))]
+    fn new(
+        grant_type: String,
+        username: String,
+        password: String,
+        scope: Option<String>,
+        client_id: Option<String>,
+        client_secret: Option<String>,
+    ) -> (Self, OAuth2PasswordRequestForm) {
+        (
+            Self {},
+            OAuth2PasswordRequestForm::new(
+                Some(grant_type),
+                username,
+                password,
+                scope,
+                client_id,
+                client_secret,
+            ),
+        )
+    }
+}
+
+#[pyclass]
+pub struct SecurityScopes {
+    #[pyo3(get)]
+    pub scopes: Vec<String>,
+    #[pyo3(get)]
+    pub scope_str: String,
+}
+
+#[pymethods]
+impl SecurityScopes {
+    #[new]
+    #[pyo3(signature = (scopes=None))]
+    fn new(scopes: Option<Vec<String>>) -> Self {
+        let scopes = scopes.unwrap_or_default();
+        let scope_str = scopes.join(" ");
+        Self { scopes, scope_str }
+    }
+}
+
+fn extract_bearer_token(py: Python<'_>, request: &Py<PyAny>, auto_error: bool) -> PyResult<Py<PyAny>> {
+    let authorization = header_value(py, request, "Authorization")?;
+    let (scheme, token) = parse_authorization(authorization.as_deref());
+    if authorization.is_none() || !scheme.eq_ignore_ascii_case("bearer") {
+        if auto_error {
+            Err(http_exception(py, 401, "Not authenticated", "Bearer")?)
+        } else {
+            Ok(py_none(py))
+        }
+    } else {
+        Ok(py_string(py, &token))
+    }
+}
+
+pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<OAuth2>()?;
+    m.add_class::<OAuth2PasswordBearer>()?;
+    m.add_class::<OAuth2AuthorizationCodeBearer>()?;
+    m.add_class::<OAuth2PasswordRequestForm>()?;
+    m.add_class::<OAuth2PasswordRequestFormStrict>()?;
+    m.add_class::<SecurityScopes>()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::PyDict;
+
+    fn request(py: Python<'_>, authorization: Option<&str>) -> PyResult<Py<PyAny>> {
+        let types = py.import("types")?;
+        let headers = PyDict::new(py);
+        if let Some(authorization) = authorization {
+            headers.set_item("Authorization", authorization)?;
+        }
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("headers", headers)?;
+        kwargs.set_item("query_params", PyDict::new(py))?;
+        kwargs.set_item("cookies", PyDict::new(py))?;
+        Ok(types.getattr("SimpleNamespace")?.call((), Some(&kwargs))?.unbind())
+    }
+
+    fn dummy_model(py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let types = py.import("types")?;
+        Ok(types.getattr("SimpleNamespace")?.call0()?.unbind())
+    }
+
+    fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        Ok(py.import("asyncio")?.call_method1("run", (&awaitable,))?.unbind())
+    }
+
+    #[test]
+    fn oauth2_returns_raw_authorization_header() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let scheme = OAuth2 {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OAuth2"),
+                auto_error: true,
+            };
+            let request = request(py, Some("Other token"))?;
+            let result = awaitable_result(py, scheme.__call__(py, request)?)?;
+            assert_eq!(result.bind(py).extract::<String>()?, "Other token");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn oauth2_password_bearer_extracts_token() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = OAuth2 {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OAuth2PasswordBearer"),
+                auto_error: true,
+            };
+            let scheme = Py::new(py, (OAuth2PasswordBearer {}, parent))?;
+            let request = request(py, Some("Bearer  testtoken "))?;
+            let result = awaitable_result(py, scheme.bind(py).call_method1("__call__", (request,))?)?;
+            assert_eq!(result.bind(py).extract::<String>()?, "testtoken");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn oauth2_password_request_form_splits_scopes() {
+        let form = OAuth2PasswordRequestForm::new(
+            Some(String::from("password")),
+            String::from("alice"),
+            String::from("secret"),
+            Some(String::from("read write")),
+            None,
+            None,
+        );
+        assert_eq!(form.scopes, vec!["read", "write"]);
+    }
+
+    #[test]
+    fn security_scopes_builds_scope_str() {
+        let scopes = SecurityScopes::new(Some(vec![String::from("items:read"), String::from("users:write")]));
+        assert_eq!(scopes.scope_str, "items:read users:write");
+    }
+}

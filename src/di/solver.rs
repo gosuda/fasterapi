@@ -1,0 +1,798 @@
+use std::collections::HashSet;
+use std::ffi::CString;
+
+use pyo3::exceptions::PyTypeError;
+use pyo3::prelude::*;
+use pyo3::types::{IntoPyDict, PyDict, PyList, PyModule, PyTuple};
+
+use crate::di::models::Dependant;
+use crate::params::param::ParamTypes;
+
+const SOLVER_HELPER: &str = r#"
+import inspect
+from typing import Annotated, get_args, get_origin
+
+from pydantic import TypeAdapter
+
+
+SCALAR_TYPES = (str, int, float, bool, bytes)
+SEQUENCE_ORIGINS = (list, tuple, set, frozenset)
+
+
+def _is_sequence_annotation(annotation):
+    origin = get_origin(annotation)
+    return origin in SEQUENCE_ORIGINS
+
+
+def _lookup_value(container, alias, annotation):
+    if container is None:
+        return None
+    getter = getattr(container, "getlist", None)
+    if getter is not None and _is_sequence_annotation(annotation):
+        values = getter(alias)
+        return values if values else None
+    getter = getattr(container, "get", None)
+    if getter is not None:
+        return getter(alias)
+    if isinstance(container, dict):
+        return container.get(alias)
+    return None
+
+
+async def _resolve_body(request, body):
+    if body is not None:
+        return body
+    if hasattr(request, "json"):
+        candidate = request.json()
+        if inspect.isawaitable(candidate):
+            return await candidate
+        return candidate
+    if hasattr(request, "body"):
+        candidate = request.body()
+        if inspect.isawaitable(candidate):
+            return await candidate
+        return candidate
+    return None
+
+
+def _validate_field(field, raw_value):
+    if raw_value is None:
+        if field["required"]:
+            raise ValueError(f"Missing required parameter '{field['name']}'")
+        return field["default"]
+
+    annotation = field["annotation"]
+    if annotation is inspect._empty:
+        return raw_value
+    return TypeAdapter(annotation).validate_python(raw_value)
+
+
+def _cache_key(dependant):
+    scopes = tuple(dependant.security_scopes or ())
+    if dependant.call is None:
+        return (None, dependant.name, scopes)
+    return (id(dependant.call), dependant.name, scopes)
+
+
+async def _call_dependency(dependant, values):
+    result = dependant.call(**values) if dependant.call is not None else None
+    if inspect.isgenerator(result) or inspect.isasyncgen(result):
+        raise NotImplementedError("yield-based dependencies are not supported yet")
+    if inspect.isawaitable(result):
+        return await result
+    return result
+
+
+async def solve_dependencies_impl(request, dependant, body=None, dependency_cache=None):
+    if dependency_cache is None:
+        dependency_cache = {}
+
+    values = {}
+    resolved_body = body
+    if dependant.body_params:
+        resolved_body = await _resolve_body(request, body)
+
+    for sub_dependant in dependant.dependencies:
+        sub_values = await solve_dependencies_impl(
+            request,
+            sub_dependant,
+            body=resolved_body,
+            dependency_cache=dependency_cache,
+        )
+        cache_key = _cache_key(sub_dependant)
+        if sub_dependant.use_cache and cache_key in dependency_cache:
+            solved = dependency_cache[cache_key]
+        else:
+            solved = await _call_dependency(sub_dependant, sub_values)
+            if sub_dependant.use_cache:
+                dependency_cache[cache_key] = solved
+        if sub_dependant.name is not None:
+            values[sub_dependant.name] = solved
+
+    for field in dependant.path_params:
+        raw = _lookup_value(request.path_params, field["alias"], field["annotation"])
+        values[field["name"]] = _validate_field(field, raw)
+    for field in dependant.query_params:
+        raw = _lookup_value(request.query_params, field["alias"], field["annotation"])
+        values[field["name"]] = _validate_field(field, raw)
+    for field in dependant.header_params:
+        raw = _lookup_value(request.headers, field["alias"], field["annotation"])
+        values[field["name"]] = _validate_field(field, raw)
+    for field in dependant.cookie_params:
+        raw = _lookup_value(request.cookies, field["alias"], field["annotation"])
+        values[field["name"]] = _validate_field(field, raw)
+    for field in dependant.body_params:
+        if isinstance(resolved_body, dict):
+            raw = resolved_body.get(field["alias"])
+        else:
+            raw = resolved_body
+        values[field["name"]] = _validate_field(field, raw)
+
+    return values
+"#;
+
+fn py_none(py: Python<'_>) -> Py<PyAny> {
+    py.None()
+}
+
+fn load_solver_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    let code = CString::new(SOLVER_HELPER).expect("solver helper must not contain NUL bytes");
+    let filename = CString::new("fasterapi_di_solver.py").expect("static filename must be valid");
+    let name = CString::new("fasterapi_di_solver").expect("static module name must be valid");
+    PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
+}
+
+fn path_param_names(path: &str) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut current = String::new();
+    let mut inside = false;
+
+    for ch in path.chars() {
+        match ch {
+            '{' => {
+                inside = true;
+                current.clear();
+            }
+            '}' if inside => {
+                if !current.is_empty() {
+                    names.insert(current.clone());
+                }
+                inside = false;
+            }
+            ':' if inside => {
+                inside = false;
+                if !current.is_empty() {
+                    names.insert(current.clone());
+                }
+                current.clear();
+            }
+            _ if inside => current.push(ch),
+            _ => {}
+        }
+    }
+
+    names
+}
+
+fn is_dependency_marker(obj: &Bound<'_, PyAny>) -> PyResult<bool> {
+    Ok(obj.hasattr("dependency")? && obj.hasattr("use_cache")?)
+}
+
+fn is_field_descriptor(obj: &Bound<'_, PyAny>) -> PyResult<bool> {
+    Ok(obj.hasattr("in_")? || obj.hasattr("media_type")? || obj.hasattr("embed")?)
+}
+
+fn clone_py_any(obj: &Py<PyAny>) -> Py<PyAny> {
+    Python::attach(|py| obj.clone_ref(py))
+}
+
+fn get_typed_globalns<'py>(
+    py: Python<'py>,
+    call: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let inspect = py.import("inspect")?;
+    let unwrapped = inspect.call_method1("unwrap", (call,))?;
+    match unwrapped.getattr("__globals__") {
+        Ok(value) => Ok(value),
+        Err(_) => Ok(PyDict::new(py).into_any()),
+    }
+}
+
+fn annotation_is_empty(py: Python<'_>, annotation: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let inspect = py.import("inspect")?;
+    Ok(annotation.is(&inspect.getattr("_empty")?))
+}
+
+
+struct AnalysedParam {
+    annotation: Py<PyAny>,
+    depends: Option<Py<PyAny>>,
+    descriptor: Option<Py<PyAny>>,
+    default: Option<Py<PyAny>>,
+    required: bool,
+}
+
+fn analyse_parameter(
+    py: Python<'_>,
+    annotation: &Bound<'_, PyAny>,
+    default: &Bound<'_, PyAny>,
+) -> PyResult<AnalysedParam> {
+    let typing = py.import("typing")?;
+    let any = typing.getattr("Any")?;
+    let annotated = typing.getattr("Annotated")?;
+    let origin = typing.call_method1("get_origin", (annotation,))?;
+
+    let mut resolved_annotation = if annotation_is_empty(py, annotation)? {
+        any.unbind().into_any()
+    } else {
+        annotation.clone().unbind()
+    };
+    let mut depends = None;
+    let mut descriptor = None;
+    let mut direct_default = if annotation_is_empty(py, default)? {
+        None
+    } else {
+        Some(default.clone().unbind())
+    };
+    let mut required = direct_default.is_none();
+
+    if origin.is(&annotated) {
+        let args = typing.call_method1("get_args", (annotation,))?;
+        let tuple = args.cast::<PyTuple>()?;
+        if let Ok(first) = tuple.get_item(0) {
+            resolved_annotation = first.unbind();
+        }
+        for index in (1..tuple.len()).rev() {
+            let item = tuple.get_item(index)?;
+            if depends.is_none() && is_dependency_marker(&item)? {
+                depends = Some(item.unbind());
+                direct_default = None;
+                required = false;
+                continue;
+            }
+            if descriptor.is_none() && is_field_descriptor(&item)? {
+                descriptor = Some(item.unbind());
+                direct_default = None;
+                required = false;
+            }
+        }
+    }
+
+    if let Some(value) = &direct_default {
+        let bound = value.bind(py);
+        if depends.is_none() && is_dependency_marker(bound)? {
+            depends = Some(bound.clone().unbind());
+            direct_default = None;
+            required = false;
+        } else if descriptor.is_none() && is_field_descriptor(bound)? {
+            descriptor = Some(bound.clone().unbind());
+            direct_default = None;
+            required = false;
+        }
+    }
+
+    Ok(AnalysedParam {
+        annotation: resolved_annotation,
+        depends,
+        descriptor,
+        default: direct_default,
+        required,
+    })
+}
+
+fn param_source(py: Python<'_>, descriptor: Option<&Py<PyAny>>) -> PyResult<Option<&'static str>> {
+    let Some(descriptor) = descriptor else {
+        return Ok(None);
+    };
+    let descriptor = descriptor.bind(py);
+    if descriptor.hasattr("in_")? {
+        let location = descriptor.getattr("in_")?.extract::<ParamTypes>()?;
+        let source = match location {
+            ParamTypes::Path => "path",
+            ParamTypes::Query => "query",
+            ParamTypes::Header => "header",
+            ParamTypes::Cookie => "cookie",
+        };
+        return Ok(Some(source));
+    }
+    if descriptor.hasattr("media_type")? || descriptor.hasattr("embed")? {
+        return Ok(Some("body"));
+    }
+    Ok(None)
+}
+
+fn is_scalar_annotation(py: Python<'_>, annotation: &Bound<'_, PyAny>) -> PyResult<bool> {
+    if annotation_is_empty(py, annotation)? {
+        return Ok(true);
+    }
+
+    let builtins = py.import("builtins")?;
+    for type_name in ["str", "int", "float", "bool", "bytes"] {
+        if annotation.is(&builtins.getattr(type_name)?) {
+            return Ok(true);
+        }
+    }
+
+    let typing = py.import("typing")?;
+    let origin = typing.call_method1("get_origin", (annotation,))?;
+    if !origin.is_none() {
+        let args = typing.call_method1("get_args", (annotation,))?;
+        let tuple = args.cast::<PyTuple>()?;
+        let mut is_sequence_origin = false;
+        for type_name in ["list", "tuple", "set", "frozenset"] {
+            if origin.is(&builtins.getattr(type_name)?) {
+                is_sequence_origin = true;
+                break;
+            }
+        }
+        if is_sequence_origin {
+            for item in tuple.iter() {
+                if !is_scalar_annotation(py, &item)? {
+                    return Ok(false);
+                }
+            }
+            return Ok(true);
+        }
+        if origin.repr()?.to_string().contains("Union") {
+            for item in tuple.iter() {
+                if item.is_none() {
+                    continue;
+                }
+                if !is_scalar_annotation(py, &item)? {
+                    return Ok(false);
+                }
+            }
+            return Ok(true);
+        }
+        return Ok(false);
+    }
+
+    let inspect = py.import("inspect")?;
+    if inspect.call_method1("isclass", (annotation,))?.extract::<bool>()? {
+        let pydantic = py.import("pydantic")?;
+        let issubclass = builtins.getattr("issubclass")?;
+        if issubclass
+            .call1((annotation, pydantic.getattr("BaseModel")?))?
+            .extract::<bool>()?
+        {
+            return Ok(false);
+        }
+        if annotation.getattr("__module__")?.extract::<String>()? == "builtins" {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+fn field_alias(py: Python<'_>, name: &str, source: &str, descriptor: Option<&Py<PyAny>>) -> PyResult<String> {
+    let mut alias = name.to_owned();
+    if let Some(descriptor) = descriptor {
+        let descriptor = descriptor.bind(py);
+        if let Ok(value) = descriptor.getattr("alias") {
+            if !value.is_none() {
+                alias = value.extract::<String>()?;
+            }
+        }
+        if source == "header" && alias == name {
+            let convert_underscores = match descriptor.getattr("convert_underscores") {
+                Ok(value) => value.extract::<bool>()?,
+                Err(_) => true,
+            };
+            if convert_underscores {
+                alias = name.replace('_', "-");
+            }
+        }
+    }
+    Ok(alias)
+}
+
+fn build_field(
+    py: Python<'_>,
+    name: &str,
+    alias: &str,
+    source: &str,
+    annotation: &Py<PyAny>,
+    default: Option<&Py<PyAny>>,
+    required: bool,
+) -> PyResult<Py<PyAny>> {
+    let field = PyDict::new(py);
+    field.set_item("name", name)?;
+    field.set_item("alias", alias)?;
+    field.set_item("source", source)?;
+    field.set_item("annotation", annotation.bind(py))?;
+    field.set_item("required", required)?;
+    if let Some(default) = default {
+        field.set_item("default", default.bind(py))?;
+    } else {
+        field.set_item("default", py.None())?;
+    }
+    Ok(field.into_any().unbind())
+}
+
+fn append_field(dependant: &mut Dependant, source: &str, field: Py<PyAny>) {
+    match source {
+        "path" => dependant.path_params.push(field),
+        "query" => dependant.query_params.push(field),
+        "header" => dependant.header_params.push(field),
+        "cookie" => dependant.cookie_params.push(field),
+        _ => dependant.body_params.push(field),
+    }
+}
+
+fn dependency_scopes(py: Python<'_>, depends: &Py<PyAny>) -> PyResult<Option<Vec<String>>> {
+    let depends = depends.bind(py);
+    match depends.getattr("scopes") {
+        Ok(value) if !value.is_none() => value.extract::<Vec<String>>().map(Some),
+        Ok(_) | Err(_) => Ok(None),
+    }
+}
+
+fn internal_get_param_sub_dependant(
+    py: Python<'_>,
+    param_name: String,
+    depends: Py<PyAny>,
+    path: String,
+    security_scopes: Option<Vec<String>>,
+) -> PyResult<Dependant> {
+    let depends_bound = depends.bind(py);
+    let dependency = depends_bound.getattr("dependency")?;
+    if dependency.is_none() {
+        return Err(PyTypeError::new_err(format!(
+            "Dependency for parameter {param_name:?} must be callable",
+        )));
+    }
+
+    let mut combined_scopes = security_scopes.unwrap_or_default();
+    if let Some(scopes) = dependency_scopes(py, &depends)? {
+        combined_scopes.extend(scopes);
+    }
+    let use_cache = depends_bound.getattr("use_cache")?.extract::<bool>()?;
+
+    internal_get_dependant(
+        py,
+        path,
+        dependency.unbind(),
+        Some(param_name),
+        (!combined_scopes.is_empty()).then_some(combined_scopes),
+        use_cache,
+    )
+}
+
+fn internal_get_dependant(
+    py: Python<'_>,
+    path: String,
+    call: Py<PyAny>,
+    name: Option<String>,
+    security_scopes: Option<Vec<String>>,
+    use_cache: bool,
+) -> PyResult<Dependant> {
+    let inspect = py.import("inspect")?;
+    let signature = get_typed_signature(py, clone_py_any(&call))?;
+    let params = signature
+        .bind(py)
+        .getattr("parameters")?
+        .call_method0("values")?;
+    let mut dependant = Dependant::new(
+        Some(path.clone()),
+        Some(clone_py_any(&call)),
+        name,
+        security_scopes,
+        use_cache,
+    );
+    let path_names = path_param_names(&path);
+
+    for param in params.try_iter()? {
+        let param = param?;
+        let param_name = param.getattr("name")?.extract::<String>()?;
+        let annotation = param.getattr("annotation")?;
+        let default = param.getattr("default")?;
+        let analysed = analyse_parameter(py, &annotation, &default)?;
+
+        if let Some(depends) = analysed.depends {
+            let sub_dependant = internal_get_param_sub_dependant(
+                py,
+                param_name.clone(),
+                depends.clone_ref(py),
+                path.clone(),
+                dependant.security_scopes.clone(),
+            )?;
+            if let Some(scopes) = dependency_scopes(py, &depends)? {
+                let requirement = PyDict::new(py);
+                requirement.set_item("name", &param_name)?;
+                requirement.set_item("scopes", scopes)?;
+                dependant.security_requirements.push(requirement.into_any().unbind());
+            }
+            dependant.dependencies.push(Py::new(py, sub_dependant)?);
+            continue;
+        }
+
+        let mut source = param_source(py, analysed.descriptor.as_ref())?
+            .unwrap_or(if path_names.contains(&param_name) {
+                "path"
+            } else if is_scalar_annotation(py, analysed.annotation.bind(py))? {
+                "query"
+            } else {
+                "body"
+            });
+        let alias = field_alias(py, &param_name, source, analysed.descriptor.as_ref())?;
+        let mut required = analysed.required;
+        let mut default_value = analysed.default;
+        if source == "path" {
+            required = true;
+            default_value = None;
+        }
+        if source == "query" && analysed.descriptor.is_some() && path_names.contains(&param_name) {
+            source = "path";
+        }
+
+        let field = build_field(
+            py,
+            &param_name,
+            &alias,
+            source,
+            &analysed.annotation,
+            default_value.as_ref(),
+            required,
+        )?;
+        append_field(&mut dependant, source, field);
+    }
+
+    let _ = inspect;
+    Ok(dependant)
+}
+
+#[pyfunction]
+fn get_typed_annotation(
+    py: Python<'_>,
+    annotation: Py<PyAny>,
+    globalns: Py<PyAny>,
+) -> PyResult<Py<PyAny>> {
+    if annotation.bind(py).extract::<String>().is_ok() {
+        let builtins = py.import("builtins")?;
+        let resolved = builtins
+            .getattr("eval")?
+            .call1((annotation.bind(py), globalns.bind(py), globalns.bind(py)))?;
+        return Ok(resolved.unbind());
+    }
+    Ok(annotation)
+}
+
+#[pyfunction]
+fn get_typed_signature(py: Python<'_>, call: Py<PyAny>) -> PyResult<Py<PyAny>> {
+    let inspect = py.import("inspect")?;
+    let signature = inspect.call_method1("signature", (call.bind(py),))?;
+    let globalns = get_typed_globalns(py, call.bind(py))?;
+    let parameter_type = inspect.getattr("Parameter")?;
+    let list = PyList::empty(py);
+
+    for param in signature
+        .getattr("parameters")?
+        .call_method0("values")?
+        .try_iter()?
+    {
+        let param = param?;
+        let resolved_annotation = get_typed_annotation(
+            py,
+            param.getattr("annotation")?.unbind(),
+            globalns.clone().unbind(),
+        )?;
+        let typed = parameter_type.call(
+            (),
+            Some(
+                &[
+                    ("name", param.getattr("name")?),
+                    ("kind", param.getattr("kind")?),
+                    ("default", param.getattr("default")?),
+                    ("annotation", resolved_annotation.bind(py).clone()),
+                ]
+                .into_py_dict(py)?,
+            ),
+        )?;
+        list.append(typed)?;
+    }
+
+    Ok(inspect
+        .getattr("Signature")?
+        .call1((list,))?
+        .unbind())
+}
+
+#[pyfunction]
+#[pyo3(signature = (*, path=String::new(), call, name=None, security_scopes=None, use_cache=true))]
+fn get_dependant(
+    py: Python<'_>,
+    path: String,
+    call: Py<PyAny>,
+    name: Option<String>,
+    security_scopes: Option<Vec<String>>,
+    use_cache: bool,
+) -> PyResult<Dependant> {
+    internal_get_dependant(py, path, call, name, security_scopes, use_cache)
+}
+
+#[pyfunction]
+#[pyo3(signature = (*, param_name, depends, path, security_scopes=None))]
+fn get_param_sub_dependant(
+    py: Python<'_>,
+    param_name: String,
+    depends: Py<PyAny>,
+    path: String,
+    security_scopes: Option<Vec<String>>,
+) -> PyResult<Dependant> {
+    internal_get_param_sub_dependant(py, param_name, depends, path, security_scopes)
+}
+
+#[pyfunction]
+#[pyo3(signature = (request, dependant, body=None, dependency_cache=None))]
+fn solve_dependencies(
+    py: Python<'_>,
+    request: Py<PyAny>,
+    dependant: Py<Dependant>,
+    body: Option<Py<PyAny>>,
+    dependency_cache: Option<Py<PyAny>>,
+) -> PyResult<Bound<'_, PyAny>> {
+    let helper = load_solver_helper(py)?;
+    let solve = helper.getattr("solve_dependencies_impl")?.unbind();
+    let body = body.unwrap_or_else(|| py_none(py));
+    let dependency_cache =
+        dependency_cache.unwrap_or_else(|| PyDict::new(py).into_any().unbind());
+
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let awaitable = Python::attach(|py| -> PyResult<Py<PyAny>> {
+            let result = solve.bind(py).call1((
+                request.bind(py),
+                dependant.bind(py),
+                body.bind(py),
+                dependency_cache.bind(py),
+            ))?;
+            Ok(result.unbind())
+        })?;
+        let future = Python::attach(|py| {
+            pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone())
+        })?;
+        future.await
+    })
+}
+
+pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(get_typed_annotation, m)?)?;
+    m.add_function(wrap_pyfunction!(get_typed_signature, m)?)?;
+    m.add_function(wrap_pyfunction!(get_dependant, m)?)?;
+    m.add_function(wrap_pyfunction!(get_param_sub_dependant, m)?)?;
+    m.add_function(wrap_pyfunction!(solve_dependencies, m)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::exceptions::PyValueError;
+
+    fn module_from_code<'py>(py: Python<'py>, name: &str, code: &str) -> PyResult<Bound<'py, PyModule>> {
+        let code = CString::new(code).expect("test code must not contain NUL bytes");
+        let filename = CString::new(format!("{name}.py")).expect("filename must not contain NUL bytes");
+        let name = CString::new(name).expect("module name must not contain NUL bytes");
+        PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
+    }
+
+    #[test]
+    fn get_typed_annotation_resolves_forward_ref() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(py, "typed_annotation_test", "class User:\n    pass\n").unwrap();
+            let globals = module.dict();
+            let annotation = pyo3::types::PyString::new(py, "User").into_any().unbind();
+            let resolved = get_typed_annotation(py, annotation, globals.clone().into_any().unbind()).unwrap();
+            assert_eq!(resolved.bind(py).getattr("__name__").unwrap().extract::<String>().unwrap(), "User");
+        });
+    }
+
+    #[test]
+    fn get_dependant_builds_dependency_graph() {
+        Python::initialize();
+        Python::attach(|py| {
+            let params_module = PyModule::new(py, "params").unwrap();
+            crate::params::register(&params_module).unwrap();
+            let globals = PyDict::new(py);
+            globals.set_item("Depends", params_module.getattr("Depends").unwrap()).unwrap();
+            let module = module_from_code(
+                py,
+                "dependant_test",
+                "def dep(page: int):\n    return page\n\ndef endpoint(item_id: int, search: str = 'ok', dep_value=Depends(dep)):\n    return dep_value\n",
+            )
+            .unwrap();
+            for (key, value) in module.dict().iter() {
+                globals.set_item(key, value).unwrap();
+            }
+            let endpoint = globals.get_item("endpoint").unwrap().unwrap().unbind();
+            let dependant = get_dependant(
+                py,
+                "/items/{item_id}".to_owned(),
+                endpoint,
+                None,
+                None,
+                true,
+            )
+            .unwrap();
+
+            assert_eq!(dependant.path_params.len(), 1);
+            assert_eq!(dependant.query_params.len(), 1);
+            assert_eq!(dependant.dependencies.len(), 1);
+            assert_eq!(dependant.name, None);
+        });
+    }
+
+    #[test]
+    fn solve_dependencies_resolves_request_values() {
+        Python::initialize();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(async {
+            let awaitable = Python::attach(|py| -> PyResult<Py<PyAny>> {
+                let params_module = PyModule::new(py, "params").unwrap();
+                crate::params::register(&params_module)?;
+                let request_module = PyModule::new(py, "request_module").unwrap();
+                crate::asgi::request::register(&request_module)?;
+
+                let globals = PyDict::new(py);
+                globals.set_item("Depends", params_module.getattr("Depends")?)?;
+                let code = module_from_code(
+                    py,
+                    "solve_dependencies_test",
+                    "def dep(page: int):\n    return page + 1\n\ndef endpoint(item_id: int, dep_value=Depends(dep)):\n    return dep_value\n\nasync def receive():\n    return {'type': 'http.request', 'body': b'', 'more_body': False}\n",
+                )?;
+                for (key, value) in code.dict().iter() {
+                    globals.set_item(key, value)?;
+                }
+
+                let endpoint = globals
+                    .get_item("endpoint")?
+                    .ok_or_else(|| PyValueError::new_err("missing endpoint"))?
+                    .unbind();
+                let dependant = get_dependant(
+                    py,
+                    "/items/{item_id}".to_owned(),
+                    endpoint,
+                    None,
+                    None,
+                    true,
+                )?;
+                let dependant = Py::new(py, dependant)?;
+
+                let scope = PyDict::new(py);
+                scope.set_item("type", "http")?;
+                scope.set_item("path", "/items/7")?;
+                scope.set_item("query_string", b"page=2".as_slice())?;
+                scope.set_item("headers", Vec::<(Vec<u8>, Vec<u8>)>::new())?;
+                let path_params = PyDict::new(py);
+                path_params.set_item("item_id", "7")?;
+                scope.set_item("path_params", path_params)?;
+
+                let request = request_module.getattr("Request")?.call1((
+                    scope,
+                    globals
+                        .get_item("receive")?
+                        .ok_or_else(|| PyValueError::new_err("missing receive"))?,
+                    py.None(),
+                ))?;
+
+                Ok(solve_dependencies(py, request.unbind(), dependant, None, None)?.unbind())
+            })
+            .unwrap();
+
+            let future = Python::attach(|py| {
+                pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone())
+            })
+            .unwrap();
+            let resolved = future.await.unwrap();
+
+            Python::attach(|py| {
+                let values = resolved.bind(py).cast::<PyDict>().unwrap();
+                let item_id = values.get_item("item_id").unwrap().unwrap().extract::<i32>().unwrap();
+                let dep_value = values.get_item("dep_value").unwrap().unwrap().extract::<i32>().unwrap();
+                assert_eq!(item_id, 7);
+                assert_eq!(dep_value, 3);
+            });
+        });
+    }
+}
