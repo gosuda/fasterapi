@@ -1,5 +1,1 @@
-class GZipMiddleware:
-    def __init__(self, app=None, *args, **kwargs):
-        self.app = app
-        self.args = args
-        self.kwargs = kwargs
+from starlette.middleware.gzip import GZipMiddleware as GZipMiddleware

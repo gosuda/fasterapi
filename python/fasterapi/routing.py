@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import sys
+
 from ._vendor import ensure_vendored_packages
 
 ensure_vendored_packages()
 
-from fastapi.routing import APIRoute as APIRoute
-from fastapi.routing import APIRouter as APIRouter
-from fastapi.routing import APIWebSocketRoute as APIWebSocketRoute
+import fastapi.routing as _fastapi_routing
 
-__all__ = ["APIRoute", "APIRouter", "APIWebSocketRoute"]
+sys.modules[__name__] = _fastapi_routing

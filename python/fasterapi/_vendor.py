@@ -7,6 +7,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _VENDOR_ROOTS = {
     "starlette": _REPO_ROOT / "starlette",
     "fastapi": _REPO_ROOT / "fastapi",
+    "uvicorn": _REPO_ROOT / "uvicorn",
 }
 
 
@@ -23,9 +24,9 @@ def _needs_reset(name: str, expected_root: Path) -> bool:
     return expected_root.resolve() not in module_paths
 
 
-# Vendored FastAPI/Starlette live under nested repo directories. Put those package
-# roots ahead of the workspace root so `import fastapi`/`import starlette` resolve to
-# the actual packages instead of the top-level namespace directories.
+# Vendored dependencies live under nested repo directories. Put those package
+# roots ahead of the workspace root so imports resolve to the actual packages
+# instead of the top-level namespace directories.
 def ensure_vendored_packages() -> None:
     for name, root in _VENDOR_ROOTS.items():
         if _needs_reset(name, root):

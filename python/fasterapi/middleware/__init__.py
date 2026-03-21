@@ -1,5 +1,1 @@
-class Middleware:
-    def __init__(self, cls=None, *args, **kwargs):
-        self.cls = cls
-        self.args = args
-        self.kwargs = kwargs
+from starlette.middleware import Middleware as Middleware

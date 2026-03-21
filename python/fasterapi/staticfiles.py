@@ -1,4 +1,1 @@
-class StaticFiles:
-    def __init__(self, *args, **kwargs):
-        self.args = args
-        self.kwargs = kwargs
+from starlette.staticfiles import StaticFiles as StaticFiles
