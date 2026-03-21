@@ -319,4 +319,364 @@ mod tests {
         assert!(html.contains("<redoc spec-url=\"/openapi.json\"></redoc>"));
         assert!(!html.contains("fonts.googleapis.com"));
     }
+
+    // --- Pure Rust tests (no Python needed) ---
+
+    #[test]
+    fn html_safe_json_escapes_angle_brackets() {
+        let result = html_safe_json("<script>alert(1)</script>");
+        assert!(!result.contains('<'));
+        assert!(!result.contains('>'));
+        assert!(result.contains("\\u003c"));
+        assert!(result.contains("\\u003e"));
+    }
+
+    #[test]
+    fn html_safe_json_escapes_ampersand() {
+        let result = html_safe_json("a&b");
+        assert!(!result.contains('&'));
+        assert!(result.contains("\\u0026"));
+    }
+
+    #[test]
+    fn html_safe_json_passes_safe_content() {
+        let result = html_safe_json("hello world 123");
+        assert_eq!(result, "hello world 123");
+    }
+
+    #[test]
+    fn html_safe_json_escapes_all_three() {
+        let result = html_safe_json("<a>&b</a>");
+        assert!(!result.contains('<'));
+        assert!(!result.contains('>'));
+        assert!(!result.contains('&'));
+    }
+
+    #[test]
+    fn html_safe_json_value_serializes_and_escapes() {
+        let result = html_safe_json_value(&"<b>bold</b>").unwrap();
+        assert!(result.contains("\\u003c"));
+        assert!(result.contains("\\u003e"));
+        // Should still be valid JSON-ish (quoted string)
+        assert!(result.starts_with('"'));
+    }
+
+    #[test]
+    fn swagger_default_params_has_expected_keys() {
+        let params = swagger_ui_default_parameters().unwrap();
+        assert!(params.contains_key("dom_id"));
+        assert!(params.contains_key("layout"));
+        assert!(params.contains_key("deepLinking"));
+        assert!(params.contains_key("showExtensions"));
+        assert!(params.contains_key("showCommonExtensions"));
+        assert_eq!(params.len(), 5);
+    }
+
+    #[test]
+    fn redoc_html_includes_google_fonts_by_default() {
+        let html = get_redoc_html(
+            "/openapi.json".to_owned(),
+            "Test API".to_owned(),
+            None,
+            None,
+            true,
+        )
+        .unwrap();
+        assert!(html.contains("fonts.googleapis.com"));
+    }
+
+    #[test]
+    fn redoc_html_uses_custom_js_url() {
+        let custom = "https://cdn.example.com/redoc.js";
+        let html = get_redoc_html(
+            "/openapi.json".to_owned(),
+            "Test".to_owned(),
+            Some(custom.to_owned()),
+            None,
+            true,
+        )
+        .unwrap();
+        assert!(html.contains(custom));
+        assert!(!html.contains(DEFAULT_REDOC_JS_URL));
+    }
+
+    #[test]
+    fn redoc_html_uses_custom_favicon() {
+        let custom = "https://example.com/icon.png";
+        let html = get_redoc_html(
+            "/openapi.json".to_owned(),
+            "Test".to_owned(),
+            None,
+            Some(custom.to_owned()),
+            false,
+        )
+        .unwrap();
+        assert!(html.contains(custom));
+        assert!(!html.contains(DEFAULT_REDOC_FAVICON_URL));
+    }
+
+    #[test]
+    fn redoc_html_contains_spec_url_element() {
+        let html = get_redoc_html(
+            "/my/api.json".to_owned(),
+            "My API".to_owned(),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(html.contains("<redoc spec-url=\"/my/api.json\"></redoc>"));
+    }
+
+    #[test]
+    fn redoc_html_contains_title() {
+        let html = get_redoc_html(
+            "/openapi.json".to_owned(),
+            "My Fancy API".to_owned(),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(html.contains("<title>My Fancy API</title>"));
+    }
+
+    #[test]
+    fn redoc_html_has_proper_html_structure() {
+        let html = get_redoc_html(
+            "/openapi.json".to_owned(),
+            "Test".to_owned(),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(html.contains("<!DOCTYPE html>"));
+        assert!(html.contains("<html>"));
+        assert!(html.contains("</html>"));
+        assert!(html.contains("<body>"));
+        assert!(html.contains("</body>"));
+        assert!(html.contains("<noscript>"));
+    }
+
+    #[test]
+    fn oauth2_redirect_html_contains_key_elements() {
+        let html = get_swagger_ui_oauth2_redirect_html();
+        assert!(html.contains("swaggerUIRedirectOauth2"));
+        assert!(html.contains("window.close()"));
+        assert!(html.contains("OAuth2 Redirect"));
+    }
+
+    #[test]
+    fn oauth2_redirect_html_contains_state_validation() {
+        let html = get_swagger_ui_oauth2_redirect_html();
+        assert!(html.contains("isValid"));
+        assert!(html.contains("sentState"));
+    }
+
+    #[test]
+    fn oauth2_redirect_html_has_doctype() {
+        let html = get_swagger_ui_oauth2_redirect_html();
+        assert!(html.starts_with("<!doctype html>"));
+    }
+
+
+    #[test]
+    fn html_safe_json_empty_string() {
+        assert_eq!(html_safe_json(""), "");
+    }
+
+    #[test]
+    fn html_safe_json_no_special_chars() {
+        assert_eq!(html_safe_json("normal text 123"), "normal text 123");
+    }
+
+    #[test]
+    fn html_safe_json_multiple_angle_brackets() {
+        let result = html_safe_json("<a><b>");
+        assert_eq!(result, "\\u003ca\\u003e\\u003cb\\u003e");
+    }
+
+    #[test]
+    fn html_safe_json_value_bool() {
+        let result = html_safe_json_value(&true).unwrap();
+        assert_eq!(result, "true");
+    }
+
+    #[test]
+    fn html_safe_json_value_number() {
+        let result = html_safe_json_value(&42).unwrap();
+        assert_eq!(result, "42");
+    }
+
+    #[test]
+    fn html_safe_json_value_string_with_angle() {
+        let result = html_safe_json_value(&"<script>").unwrap();
+        assert!(result.contains("\\u003c"));
+        assert!(result.contains("\\u003e"));
+    }
+
+    #[test]
+    fn swagger_default_params_dom_id_is_json_escaped() {
+        let params = swagger_ui_default_parameters().unwrap();
+        let dom_id = params.get("dom_id").unwrap();
+        // JSON serialized and escaped: "#swagger-ui" → '"#swagger-ui"'
+        assert!(dom_id.contains("#swagger-ui"));
+    }
+
+    #[test]
+    fn redoc_html_noscript_tag_present() {
+        let html = get_redoc_html(
+            "/openapi.json".to_owned(),
+            "Test".to_owned(),
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert!(html.contains("<noscript>"));
+    }
+
+    // --- Python-backed tests ---
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_uses_default_cdn_urls() {
+        Python::initialize();
+        Python::attach(|py| {
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                None, None, None, None, None, None,
+            ).unwrap();
+            assert!(html.contains(DEFAULT_SWAGGER_JS_URL));
+            assert!(html.contains(DEFAULT_SWAGGER_CSS_URL));
+            assert!(html.contains(DEFAULT_SWAGGER_FAVICON_URL));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_with_custom_js_and_css_urls() {
+        Python::initialize();
+        Python::attach(|py| {
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                Some("https://cdn.example.com/swagger.js".to_owned()),
+                Some("https://cdn.example.com/swagger.css".to_owned()),
+                None, None, None, None,
+            ).unwrap();
+            assert!(html.contains("https://cdn.example.com/swagger.js"));
+            assert!(html.contains("https://cdn.example.com/swagger.css"));
+            assert!(!html.contains(DEFAULT_SWAGGER_JS_URL));
+            assert!(!html.contains(DEFAULT_SWAGGER_CSS_URL));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_xss_init_oauth_escapes_script_tags() {
+        Python::initialize();
+        Python::attach(|py| {
+            let init_oauth = PyDict::new(py);
+            init_oauth.set_item("appName", "Evil</script><script>alert(1)</script>").unwrap();
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                None, None, None, None,
+                Some(init_oauth.into_any().unbind()),
+                None,
+            ).unwrap();
+            assert!(!html.contains("</script><script>"));
+            assert!(html.contains("\\u003c"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_xss_parameters_escapes_html() {
+        Python::initialize();
+        Python::attach(|py| {
+            let params = PyDict::new(py);
+            params.set_item("customKey", "<img src=x onerror=alert(1)>").unwrap();
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                None, None, None, None, None,
+                Some(params.into_any().unbind()),
+            ).unwrap();
+            assert!(!html.contains("<img src=x onerror=alert(1)>"));
+            assert!(html.contains("\\u003cimg"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_no_oauth2_redirect_when_none() {
+        Python::initialize();
+        Python::attach(|py| {
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                None, None, None, None, None, None,
+            ).unwrap();
+            assert!(!html.contains("oauth2RedirectUrl"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_with_oauth2_redirect_url() {
+        Python::initialize();
+        Python::attach(|py| {
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                None, None, None,
+                Some("/docs/redirect".to_owned()),
+                None, None,
+            ).unwrap();
+            assert!(html.contains("oauth2RedirectUrl: window.location.origin + '/docs/redirect'"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_custom_favicon() {
+        Python::initialize();
+        Python::attach(|py| {
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "Test".to_owned(),
+                None, None,
+                Some("https://example.com/icon.png".to_owned()),
+                None, None, None,
+            ).unwrap();
+            assert!(html.contains("https://example.com/icon.png"));
+            assert!(!html.contains(DEFAULT_SWAGGER_FAVICON_URL));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn swagger_ui_html_contains_title() {
+        Python::initialize();
+        Python::attach(|py| {
+            let html = get_swagger_ui_html(
+                py,
+                "/openapi.json".to_owned(),
+                "My Test API Title".to_owned(),
+                None, None, None, None, None, None,
+            ).unwrap();
+            assert!(html.contains("<title>My Test API Title</title>"));
+        });
+    }
 }

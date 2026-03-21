@@ -71,3 +71,50 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(wait_for_signal_py, m)?)?;
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signal_name_sigterm() {
+        assert_eq!(signal_name(Signal::SIGTERM), "SIGTERM");
+    }
+
+    #[test]
+    fn signal_name_sigint() {
+        assert_eq!(signal_name(Signal::SIGINT), "SIGINT");
+    }
+
+    #[test]
+    fn signal_name_sighup() {
+        assert_eq!(signal_name(Signal::SIGHUP), "SIGHUP");
+    }
+
+    #[test]
+    fn signal_name_sigchld() {
+        assert_eq!(signal_name(Signal::SIGCHLD), "SIGCHLD");
+    }
+
+    #[test]
+    fn signal_name_unknown() {
+        assert_eq!(signal_name(Signal::SIGUSR1), "UNKNOWN");
+    }
+
+    #[test]
+    fn managed_signal_set_contains_all_four() {
+        let set = managed_signal_set();
+        assert!(set.contains(Signal::SIGTERM));
+        assert!(set.contains(Signal::SIGINT));
+        assert!(set.contains(Signal::SIGHUP));
+        assert!(set.contains(Signal::SIGCHLD));
+    }
+
+    #[test]
+    fn managed_signal_set_does_not_contain_unmanaged() {
+        let set = managed_signal_set();
+        assert!(!set.contains(Signal::SIGUSR1));
+        assert!(!set.contains(Signal::SIGUSR2));
+    }
+}

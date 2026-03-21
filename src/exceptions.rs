@@ -300,4 +300,168 @@ mod tests {
             assert!(formatted.starts_with("1 validation error:"));
         });
     }
+
+    #[test]
+    fn http_exception_200_ok_default_detail() {
+        Python::initialize();
+        Python::attach(|py| {
+            let exc = HTTPException::new(py, 200, None, None);
+            assert_eq!(exc.status_code, 200);
+            let detail = exc.detail.bind(py).str().unwrap();
+            assert_eq!(detail.to_str().unwrap(), "OK");
+        });
+    }
+
+    #[test]
+    fn http_exception_500_default_detail() {
+        Python::initialize();
+        Python::attach(|py| {
+            let exc = HTTPException::new(py, 500, None, None);
+            assert_eq!(exc.status_code, 500);
+            let detail = exc.detail.bind(py).str().unwrap();
+            assert_eq!(detail.to_str().unwrap(), "Internal Server Error");
+        });
+    }
+
+    #[test]
+    fn http_exception_unknown_status_code() {
+        Python::initialize();
+        Python::attach(|py| {
+            let exc = HTTPException::new(py, 999, None, None);
+            assert_eq!(exc.status_code, 999);
+            let detail = exc.detail.bind(py).str().unwrap();
+            assert_eq!(detail.to_str().unwrap(), "");
+        });
+    }
+
+    #[test]
+    fn http_exception_with_headers() {
+        Python::initialize();
+        Python::attach(|py| {
+            let detail = PyString::new(py, "Forbidden access").into_any().unbind();
+            let headers = pyo3::types::PyDict::new(py);
+            headers.set_item("X-Error", "custom").unwrap();
+            let exc = HTTPException::new(
+                py, 403, Some(detail), Some(headers.into_any().unbind()),
+            );
+            assert_eq!(exc.status_code, 403);
+            assert!(exc.headers.is_some());
+            assert_eq!(exc.__str__(py).unwrap(), "403: Forbidden access");
+        });
+    }
+
+    #[test]
+    fn websocket_exception_custom_code_no_reason() {
+        let exc = WebSocketException::new(1003, None);
+        assert_eq!(exc.code, 1003);
+        assert_eq!(exc.reason, "");
+    }
+
+    #[test]
+    fn http_exception_204_no_content() {
+        Python::initialize();
+        Python::attach(|py| {
+            let exc = HTTPException::new(py, 204, None, None);
+            assert_eq!(exc.status_code, 204);
+            let detail = exc.detail.bind(py).str().unwrap();
+            assert_eq!(detail.to_str().unwrap(), "No Content");
+        });
+    }
+
+    #[test]
+    fn validation_error_with_body() {
+        Python::initialize();
+        Python::attach(|py| {
+            let errors = PyList::new(py, ["field required"]).unwrap();
+            let exc = RequestValidationError::new(
+                errors.into_any().unbind(),
+                Some(py.None()),
+            );
+            assert!(exc.body.is_some());
+            let returned = exc.errors(py).unwrap();
+            let returned_len: usize = returned.bind(py).len().unwrap();
+            assert_eq!(returned_len, 1);
+        });
+    }
+
+    #[test]
+    fn websocket_request_validation_error_formatting() {
+        Python::initialize();
+        Python::attach(|py| {
+            let errors = PyList::new(py, ["bad input"]).unwrap();
+            let exc = WebSocketRequestValidationError::new(
+                errors.into_any().unbind(),
+                None,
+            );
+            let formatted = exc.__str__(py).unwrap();
+            assert!(formatted.starts_with("1 validation error:"));
+            assert!(formatted.contains("bad input"));
+        });
+    }
+
+    #[test]
+    fn response_validation_error_repr() {
+        Python::initialize();
+        Python::attach(|py| {
+            let errors = PyList::new(py, ["err1", "err2"]).unwrap();
+            let exc = ResponseValidationError::new(
+                errors.into_any().unbind(),
+                None,
+            );
+            let repr = exc.__repr__(py).unwrap();
+            assert!(repr.starts_with("ResponseValidationError("));
+        });
+    }
+
+    #[test]
+    fn fastapi_error_empty_message() {
+        let err = FastAPIError::new(String::new());
+        assert_eq!(err.__str__(), "");
+        assert_eq!(err.__repr__(), "FastAPIError('')");
+    }
+
+    #[test]
+    fn http_exception_301_moved_permanently() {
+        Python::initialize();
+        Python::attach(|py| {
+            let exc = HTTPException::new(py, 301, None, None);
+            assert_eq!(exc.status_code, 301);
+            let detail = exc.detail.bind(py).str().unwrap();
+            assert_eq!(detail.to_str().unwrap(), "Moved Permanently");
+        });
+    }
+
+    #[test]
+    fn http_exception_422_unprocessable_entity() {
+        Python::initialize();
+        Python::attach(|py| {
+            let exc = HTTPException::new(py, 422, None, None);
+            assert_eq!(exc.status_code, 422);
+            let detail = exc.detail.bind(py).str().unwrap();
+            assert_eq!(detail.to_str().unwrap(), "Unprocessable Entity");
+        });
+    }
+
+    #[test]
+    fn validation_error_empty_list() {
+        Python::initialize();
+        Python::attach(|py| {
+            let errors = PyList::empty(py);
+            let exc = RequestValidationError::new(errors.into_any().unbind(), None);
+            let formatted = exc.__str__(py).unwrap();
+            assert!(formatted.starts_with("0 validation errors:"));
+        });
+    }
+
+    #[test]
+    fn request_validation_error_repr_prefix() {
+        Python::initialize();
+        Python::attach(|py| {
+            let errors = PyList::new(py, ["err"]).unwrap();
+            let exc = RequestValidationError::new(errors.into_any().unbind(), None);
+            let repr = exc.__repr__(py).unwrap();
+            assert!(repr.starts_with("RequestValidationError("));
+        });
+    }
+
 }

@@ -990,17 +990,464 @@ mod tests {
     #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
+    // ── convert_path ──────────────────────────────────────────────────
+
     #[test]
-    fn convert_path_handles_starlette_converters() {
+    fn convert_path_no_params() {
+        assert_eq!(convert_path("/"), "/");
+        assert_eq!(convert_path("/users"), "/users");
+        assert_eq!(convert_path("/a/b/c"), "/a/b/c");
+    }
+
+    #[test]
+    fn convert_path_simple_param_unchanged() {
+        assert_eq!(convert_path("/items/{slug}"), "/items/{slug}");
+        assert_eq!(convert_path("/{name}"), "/{name}");
+    }
+
+    #[test]
+    fn convert_path_int_stripped() {
+        assert_eq!(convert_path("/users/{id:int}"), "/users/{id}");
+    }
+
+    #[test]
+    fn convert_path_float_stripped() {
+        assert_eq!(convert_path("/scores/{value:float}"), "/scores/{value}");
+    }
+
+    #[test]
+    fn convert_path_path_becomes_catchall() {
+        assert_eq!(convert_path("/files/{rest:path}"), "/files/{*rest}");
+    }
+
+    #[test]
+    fn convert_path_mixed_params() {
         assert_eq!(
             convert_path("/users/{user_id:int}/files/{path:path}"),
             "/users/{user_id}/files/{*path}"
         );
-        assert_eq!(convert_path("/scores/{value:float}"), "/scores/{value}");
-        assert_eq!(convert_path("/items/{slug}"), "/items/{slug}");
     }
 
-    // Python-backed routing tests require `cargo test --features testing --lib`.
+    #[test]
+    fn convert_path_multiple_typed_params() {
+        assert_eq!(
+            convert_path("/a/{x:int}/b/{y:float}/c/{z:path}"),
+            "/a/{x}/b/{y}/c/{*z}"
+        );
+    }
+
+    #[test]
+    fn convert_path_empty_string() {
+        assert_eq!(convert_path(""), "");
+    }
+
+    // ── extract_param_specs ────────────────────────────────────────────
+
+    #[test]
+    fn extract_param_specs_no_params() {
+        assert!(extract_param_specs("/static/path").is_empty());
+    }
+
+    #[test]
+    fn extract_param_specs_untyped() {
+        let specs = extract_param_specs("/items/{item_id}");
+        assert_eq!(specs, vec![("item_id".to_owned(), None)]);
+    }
+
+    #[test]
+    fn extract_param_specs_typed() {
+        let specs = extract_param_specs("/items/{item_id:int}");
+        assert_eq!(specs, vec![("item_id".to_owned(), Some("int".to_owned()))]);
+    }
+
+    #[test]
+    fn extract_param_specs_mixed() {
+        let specs = extract_param_specs("/users/{uid:int}/files/{name}");
+        assert_eq!(
+            specs,
+            vec![
+                ("uid".to_owned(), Some("int".to_owned())),
+                ("name".to_owned(), None),
+            ]
+        );
+    }
+
+    // ── validate_route_path ────────────────────────────────────────────
+
+    #[test]
+    fn validate_route_path_ok() {
+        assert_eq!(validate_route_path("/hello").unwrap(), "/hello".to_owned());
+        assert_eq!(validate_route_path("/").unwrap(), "/".to_owned());
+        assert_eq!(validate_route_path("/a/b/c").unwrap(), "/a/b/c".to_owned());
+    }
+
+    // Error case needs Python for PyErr drop safety.
+    #[test]
+    #[cfg(feature = "testing")]
+    fn validate_route_path_rejects_no_leading_slash() {
+        Python::initialize();
+        Python::attach(|_py| {
+            assert!(validate_route_path("noslash").is_err());
+            assert!(validate_route_path("").is_err());
+        });
+    }
+
+    // ── normalize_mount_path ───────────────────────────────────────────
+
+    #[test]
+    fn normalize_mount_path_empty() {
+        assert_eq!(normalize_mount_path("").unwrap(), "");
+    }
+
+    #[test]
+    fn normalize_mount_path_root() {
+        assert_eq!(normalize_mount_path("/").unwrap(), "/");
+    }
+
+    #[test]
+    fn normalize_mount_path_strips_trailing_slash() {
+        assert_eq!(normalize_mount_path("/api/").unwrap(), "/api");
+        assert_eq!(normalize_mount_path("/api/v1/").unwrap(), "/api/v1");
+    }
+
+    #[test]
+    fn normalize_mount_path_no_trailing_slash() {
+        assert_eq!(normalize_mount_path("/api").unwrap(), "/api");
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn normalize_mount_path_rejects_no_leading_slash() {
+        Python::initialize();
+        Python::attach(|_py| {
+            assert!(normalize_mount_path("bad").is_err());
+            assert!(normalize_mount_path("no/slash").is_err());
+        });
+    }
+
+    // ── normalize_methods ──────────────────────────────────────────────
+
+    #[test]
+    fn normalize_methods_none_returns_none() {
+        assert!(normalize_methods(None).is_none());
+    }
+
+    #[test]
+    fn normalize_methods_empty_vec_returns_none() {
+        assert!(normalize_methods(Some(vec![])).is_none());
+    }
+
+    #[test]
+    fn normalize_methods_uppercases() {
+        let result = normalize_methods(Some(vec!["post".into()])).unwrap();
+        assert_eq!(result, vec!["POST"]);
+    }
+
+    #[test]
+    fn normalize_methods_get_adds_head() {
+        let result = normalize_methods(Some(vec!["GET".into()])).unwrap();
+        assert!(result.contains(&"GET".to_owned()));
+        assert!(result.contains(&"HEAD".to_owned()));
+    }
+
+    #[test]
+    fn normalize_methods_deduplicates() {
+        let result =
+            normalize_methods(Some(vec!["get".into(), "GET".into(), "post".into()])).unwrap();
+        // BTreeSet deduplicates; result should be ["GET", "HEAD", "POST"]
+        assert_eq!(result, vec!["GET", "HEAD", "POST"]);
+    }
+
+    #[test]
+    fn normalize_methods_post_only_no_head() {
+        let result = normalize_methods(Some(vec!["POST".into()])).unwrap();
+        assert_eq!(result, vec!["POST"]);
+        assert!(!result.contains(&"HEAD".to_owned()));
+    }
+
+    // ── mount_exact_pattern / mount_prefix_pattern ─────────────────────
+
+    #[test]
+    fn mount_exact_pattern_root() {
+        assert_eq!(mount_exact_pattern(""), "/");
+        assert_eq!(mount_exact_pattern("/"), "/");
+    }
+
+    #[test]
+    fn mount_exact_pattern_non_root() {
+        assert_eq!(mount_exact_pattern("/api"), "/api");
+        assert_eq!(mount_exact_pattern("/api/v1"), "/api/v1");
+    }
+
+    #[test]
+    fn mount_prefix_pattern_root() {
+        assert_eq!(mount_prefix_pattern(""), "/{*__mount_path}");
+        assert_eq!(mount_prefix_pattern("/"), "/{*__mount_path}");
+    }
+
+    #[test]
+    fn mount_prefix_pattern_non_root() {
+        assert_eq!(mount_prefix_pattern("/api"), "/api/{*__mount_path}");
+    }
+
+    // ── collect_path_params ────────────────────────────────────────────
+
+    #[test]
+    fn collect_path_params_basic() {
+        let params = vec![("id", "42"), ("name", "alice")];
+        let collected = collect_path_params(params.into_iter(), false);
+        assert_eq!(collected.get("id").unwrap(), "42");
+        assert_eq!(collected.get("name").unwrap(), "alice");
+        assert_eq!(collected.len(), 2);
+    }
+
+    #[test]
+    fn collect_path_params_mount_filters_rest() {
+        let params = vec![("id", "42"), (MOUNT_REST_PARAM, "some/path")];
+        let collected = collect_path_params(params.into_iter(), true);
+        assert_eq!(collected.len(), 1);
+        assert_eq!(collected.get("id").unwrap(), "42");
+        assert!(!collected.contains_key(MOUNT_REST_PARAM));
+    }
+
+    #[test]
+    fn collect_path_params_non_mount_keeps_rest() {
+        let params = vec![(MOUNT_REST_PARAM, "leftover")];
+        let collected = collect_path_params(params.into_iter(), false);
+        assert_eq!(collected.len(), 1);
+        assert!(collected.contains_key(MOUNT_REST_PARAM));
+    }
+
+    #[test]
+    fn collect_path_params_empty() {
+        let collected = collect_path_params(std::iter::empty(), false);
+        assert!(collected.is_empty());
+    }
+
+    // ── matched_mount_path ─────────────────────────────────────────────
+
+    #[test]
+    fn matched_mount_path_exact() {
+        // route_path == mount_path → returns mount_path
+        let result = matched_mount_path("/api", "/api", std::iter::empty());
+        assert_eq!(result, "/api");
+    }
+
+    #[test]
+    fn matched_mount_path_root_mount() {
+        // mount "" with route_path "/" → returns ""
+        let result = matched_mount_path("/", "", std::iter::empty());
+        assert_eq!(result, "");
+    }
+
+    #[test]
+    fn matched_mount_path_with_rest_param() {
+        let params = vec![(MOUNT_REST_PARAM, "items/1")];
+        let result = matched_mount_path("/api/items/1", "/api", params.into_iter());
+        assert_eq!(result, "/api");
+    }
+
+    #[test]
+    fn matched_mount_path_rest_empty() {
+        let params = vec![(MOUNT_REST_PARAM, "")];
+        let result = matched_mount_path("/api", "/api", params.into_iter());
+        assert_eq!(result, "/api");
+    }
+
+    // ── join_root_path ─────────────────────────────────────────────────
+
+    #[test]
+    fn join_root_path_empty_matched() {
+        assert_eq!(join_root_path(String::new(), ""), "");
+        assert_eq!(join_root_path(String::new(), "/"), "");
+    }
+
+    #[test]
+    fn join_root_path_empty_existing() {
+        assert_eq!(join_root_path(String::new(), "/api"), "/api");
+    }
+
+    #[test]
+    fn join_root_path_both_present() {
+        assert_eq!(join_root_path("/v1".to_owned(), "/api"), "/v1/api");
+    }
+
+    #[test]
+    fn join_root_path_trims_trailing_slash() {
+        assert_eq!(join_root_path("/v1/".to_owned(), "/api"), "/v1/api");
+    }
+
+    // ── build_matcher + matchit matching ───────────────────────────────
+    // Validates that convert_path output is compatible with matchit.
+
+    #[test]
+    fn matchit_matches_converted_simple_param() {
+        let mut router = MatchitRouter::new();
+        let pattern = convert_path("/items/{item_id}");
+        router.insert(&pattern, 0).unwrap();
+        let matched = router.at("/items/foo").unwrap();
+        assert_eq!(*matched.value, 0);
+        assert_eq!(matched.params.get("item_id"), Some("foo"));
+    }
+
+    #[test]
+    fn matchit_matches_converted_int_param() {
+        let mut router = MatchitRouter::new();
+        let pattern = convert_path("/users/{uid:int}");
+        router.insert(&pattern, 0).unwrap();
+        // matchit does not enforce types; it matches the segment as a string.
+        let matched = router.at("/users/42").unwrap();
+        assert_eq!(matched.params.get("uid"), Some("42"));
+        // Non-numeric also matches at the routing level (validation happens later).
+        assert!(router.at("/users/abc").is_ok());
+    }
+
+    #[test]
+    fn matchit_matches_converted_path_param() {
+        let mut router = MatchitRouter::new();
+        let pattern = convert_path("/files/{rest:path}");
+        router.insert(&pattern, 0).unwrap();
+        let matched = router.at("/files/a/b/c").unwrap();
+        assert_eq!(matched.params.get("rest"), Some("a/b/c"));
+    }
+
+    #[test]
+    fn matchit_no_match_returns_err() {
+        let mut router = MatchitRouter::new();
+        router.insert("/items/{id}", 0).unwrap();
+        assert!(router.at("/nonexistent").is_err());
+        assert!(router.at("/items/").is_err());
+    }
+
+    #[test]
+    fn matchit_mount_patterns() {
+        let mut router = MatchitRouter::new();
+        let exact = mount_exact_pattern("/api");
+        let prefix = mount_prefix_pattern("/api");
+        router.insert(&exact, 0).unwrap();
+        router.insert(&prefix, 1).unwrap();
+
+        // Exact mount path matches index 0.
+        let matched = router.at("/api").unwrap();
+        assert_eq!(*matched.value, 0);
+
+        // Subpath matches the prefix pattern (index 1).
+        let matched = router.at("/api/items").unwrap();
+        assert_eq!(*matched.value, 1);
+        assert_eq!(matched.params.get(MOUNT_REST_PARAM), Some("items"));
+    }
+
+    // ── MatchOutcome equality (sanity) ─────────────────────────────────
+
+    #[test]
+    fn match_outcome_variants_eq() {
+        assert_eq!(MatchOutcome::Dispatch, MatchOutcome::Dispatch);
+        assert_eq!(MatchOutcome::NotFound, MatchOutcome::NotFound);
+        assert_ne!(MatchOutcome::Dispatch, MatchOutcome::NotFound);
+        assert_eq!(
+            MatchOutcome::Redirect {
+                location: "/foo".into()
+            },
+            MatchOutcome::Redirect {
+                location: "/foo".into()
+            }
+        );
+        assert_eq!(
+            MatchOutcome::MethodNotAllowed {
+                allowed: vec!["GET".into()]
+            },
+            MatchOutcome::MethodNotAllowed {
+                allowed: vec!["GET".into()]
+            }
+        );
+    }
+
+    // ── Additional pure Rust edge-case tests ──────────────────────────
+
+    #[test]
+    fn convert_path_str_type_stripped() {
+        assert_eq!(convert_path("/items/{name:str}"), "/items/{name}");
+    }
+
+    #[test]
+    fn convert_path_consecutive_typed_params() {
+        assert_eq!(convert_path("/{a:int}/{b:float}"), "/{a}/{b}");
+    }
+
+    #[test]
+    fn extract_param_specs_path_type() {
+        let specs = extract_param_specs("/files/{fp:path}");
+        assert_eq!(specs, vec![("fp".to_owned(), Some("path".to_owned()))]);
+    }
+
+    #[test]
+    fn extract_param_specs_multiple_untyped() {
+        let specs = extract_param_specs("/{a}/{b}/{c}");
+        assert_eq!(specs.len(), 3);
+        for (_, kind) in &specs {
+            assert!(kind.is_none());
+        }
+    }
+
+    #[test]
+    fn normalize_methods_mixed_case_all_dedup() {
+        let result = normalize_methods(Some(vec!["Get".into(), "get".into(), "GET".into()])).unwrap();
+        assert_eq!(result, vec!["GET", "HEAD"]);
+    }
+
+    #[test]
+    fn normalize_methods_head_not_duplicated() {
+        let result = normalize_methods(Some(vec!["GET".into(), "HEAD".into()])).unwrap();
+        assert_eq!(result, vec!["GET", "HEAD"]);
+    }
+
+    #[test]
+    fn collect_path_params_values_pass_through() {
+        let params = vec![("q", "hello%20world")];
+        let collected = collect_path_params(params.into_iter(), false);
+        assert_eq!(collected.get("q").unwrap(), "hello%20world");
+    }
+
+    #[test]
+    fn matched_mount_path_deep_rest() {
+        let params = vec![(MOUNT_REST_PARAM, "a/b/c")];
+        let result = matched_mount_path("/api/a/b/c", "/api", params.into_iter());
+        assert_eq!(result, "/api");
+    }
+
+    #[test]
+    fn join_root_path_nested() {
+        assert_eq!(join_root_path("/v1/api".to_owned(), "/sub"), "/v1/api/sub");
+    }
+
+    #[test]
+    fn matchit_catches_all_deeply_nested_segments() {
+        let mut router = MatchitRouter::new();
+        let pattern = convert_path("/files/{rest:path}");
+        router.insert(&pattern, 0).unwrap();
+        let matched = router.at("/files/a/b/c/d").unwrap();
+        assert_eq!(matched.params.get("rest"), Some("a/b/c/d"));
+    }
+
+    #[test]
+    fn mount_exact_pattern_deep() {
+        assert_eq!(mount_exact_pattern("/a/b/c"), "/a/b/c");
+    }
+
+    #[test]
+    fn mount_prefix_pattern_deep() {
+        assert_eq!(mount_prefix_pattern("/a/b/c"), "/a/b/c/{*__mount_path}");
+    }
+
+    #[test]
+    fn convert_path_unknown_type_stripped() {
+        // Any type annotation that isn't "path" gets stripped
+        assert_eq!(convert_path("/items/{id:uuid}"), "/items/{id}");
+    }
+
+    // ── Python-backed Router tests ─────────────────────────────────────
+    // Require `cargo test --features testing --lib`.
+
     #[test]
     #[cfg(feature = "testing")]
     fn router_url_path_for_replaces_named_params() {
@@ -1027,7 +1474,83 @@ mod tests {
 
     #[test]
     #[cfg(feature = "testing")]
-    fn router_resolves_method_mismatch_as_partial() {
+    fn router_url_path_for_unknown_name_errors() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/items/{id}", endpoint, None, Some("item".into()))
+                .unwrap();
+            assert!(router.url_path_for("nonexistent", None).is_err());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_url_path_for_multiple_params() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(
+                    py,
+                    "/users/{uid:int}/posts/{pid}",
+                    endpoint,
+                    None,
+                    Some("user-post".into()),
+                )
+                .unwrap();
+
+            let params = PyDict::new(py);
+            params.set_item("uid", 5).unwrap();
+            params.set_item("pid", "hello").unwrap();
+            let path = router.url_path_for("user-post", Some(&params)).unwrap();
+            assert_eq!(path, "/users/5/posts/hello");
+        });
+    }
+
+    /// Helper: create a scope dict with type, path, method.
+    #[cfg(feature = "testing")]
+    fn make_http_scope<'py>(py: Python<'py>, path: &str, method: &str) -> Bound<'py, PyDict> {
+        let scope = PyDict::new(py);
+        scope.set_item("type", "http").unwrap();
+        scope.set_item("path", path).unwrap();
+        scope.set_item("method", method).unwrap();
+        scope
+    }
+
+    /// Helper: create a websocket scope dict.
+    #[cfg(feature = "testing")]
+    fn make_ws_scope<'py>(py: Python<'py>, path: &str) -> Bound<'py, PyDict> {
+        let scope = PyDict::new(py);
+        scope.set_item("type", "websocket").unwrap();
+        scope.set_item("path", path).unwrap();
+        scope
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_resolves_exact_match_dispatch() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/hello", endpoint, None, Some("hello".into()))
+                .unwrap();
+
+            let scope = make_http_scope(py, "/hello", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+            assert!(resolved.path_params.is_empty());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_resolves_param_extraction() {
         Python::initialize();
         Python::attach(|py| {
             let endpoint = PyNone::get(py).to_owned().into_any().unbind();
@@ -1036,50 +1559,389 @@ mod tests {
                 .add_route(
                     py,
                     "/items/{item_id}",
-                    endpoint.clone_ref(py),
+                    endpoint,
                     Some(vec!["GET".into()]),
                     Some("item".into()),
                 )
                 .unwrap();
 
-            let scope = PyDict::new(py);
-            scope.set_item("type", "http").unwrap();
-            scope.set_item("path", "/items/abc").unwrap();
-            scope.set_item("method", "POST").unwrap();
-
+            let scope = make_http_scope(py, "/items/abc", "GET");
             let resolved = router.resolve_scope(&scope).unwrap();
-            assert!(matches!(
-                resolved.outcome,
-                MatchOutcome::MethodNotAllowed { .. }
-            ));
-            assert_eq!(
-                resolved.path_params.get("item_id"),
-                Some(&"abc".to_string())
-            );
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+            assert_eq!(resolved.path_params.get("item_id"), Some(&"abc".to_owned()));
         });
     }
 
     #[test]
     #[cfg(feature = "testing")]
-    #[ignore = "requires end-to-end ASGI mount integration coverage"]
-    fn router_resolves_mount_root_path() {
+    fn router_resolves_not_found() {
         Python::initialize();
         Python::attach(|py| {
-            let app = PyNone::get(py).to_owned().into_any().unbind();
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/items", endpoint, None, None)
+                .unwrap();
+
+            let scope = make_http_scope(py, "/nonexistent", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::NotFound);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_resolves_method_not_allowed() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(
+                    py,
+                    "/items/{item_id}",
+                    endpoint,
+                    Some(vec!["GET".into()]),
+                    Some("item".into()),
+                )
+                .unwrap();
+
+            let scope = make_http_scope(py, "/items/abc", "POST");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert!(matches!(
+                resolved.outcome,
+                MatchOutcome::MethodNotAllowed { .. }
+            ));
+            // Still extracts path params even on method mismatch.
+            assert_eq!(resolved.path_params.get("item_id"), Some(&"abc".to_owned()));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_method_not_allowed_includes_allowed_methods() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(
+                    py,
+                    "/data",
+                    endpoint,
+                    Some(vec!["GET".into(), "POST".into()]),
+                    None,
+                )
+                .unwrap();
+
+            let scope = make_http_scope(py, "/data", "DELETE");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            if let MatchOutcome::MethodNotAllowed { allowed } = &resolved.outcome {
+                assert!(allowed.contains(&"GET".to_owned()));
+                assert!(allowed.contains(&"HEAD".to_owned())); // GET implies HEAD
+                assert!(allowed.contains(&"POST".to_owned()));
+            } else {
+                panic!("expected MethodNotAllowed, got {:?}", resolved.outcome);
+            }
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_no_methods_filter_accepts_any() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            // methods=None means all HTTP methods accepted.
+            router.add_route(py, "/open", endpoint, None, None).unwrap();
+
+            for method in &["GET", "POST", "PUT", "DELETE", "PATCH"] {
+                let scope = make_http_scope(py, "/open", method);
+                let resolved = router.resolve_scope(&scope).unwrap();
+                assert_eq!(
+                    resolved.outcome,
+                    MatchOutcome::Dispatch,
+                    "method {method} should dispatch"
+                );
+            }
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_redirect_slashes_adds_trailing() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None); // redirect_slashes=true
+            router
+                .add_route(py, "/hello/", endpoint, None, None)
+                .unwrap();
+
+            // Request without trailing slash → redirect.
+            let scope = make_http_scope(py, "/hello", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert!(matches!(resolved.outcome, MatchOutcome::Redirect { .. }));
+            if let MatchOutcome::Redirect { location } = &resolved.outcome {
+                assert_eq!(location, "/hello/");
+            }
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_redirect_slashes_strips_trailing() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/hello", endpoint, None, None)
+                .unwrap();
+
+            // Request with trailing slash → redirect to without.
+            let scope = make_http_scope(py, "/hello/", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert!(matches!(resolved.outcome, MatchOutcome::Redirect { .. }));
+            if let MatchOutcome::Redirect { location } = &resolved.outcome {
+                assert_eq!(location, "/hello");
+            }
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_redirect_slashes_disabled_returns_not_found() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(false, None); // redirect_slashes=false
+            router
+                .add_route(py, "/hello/", endpoint, None, None)
+                .unwrap();
+
+            let scope = make_http_scope(py, "/hello", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::NotFound);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_redirect_does_not_apply_to_root() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router.add_route(py, "/a", endpoint, None, None).unwrap();
+
+            // "/" should not redirect (special-cased).
+            let scope = make_http_scope(py, "/", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::NotFound);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_redirect_preserves_query_string() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/hello/", endpoint, None, None)
+                .unwrap();
+
+            let scope = make_http_scope(py, "/hello", "GET");
+            scope
+                .set_item("query_string", PyBytes::new(py, b"q=test"))
+                .unwrap();
+            let resolved = router.resolve_scope(&scope).unwrap();
+            if let MatchOutcome::Redirect { location } = &resolved.outcome {
+                assert_eq!(location, "/hello/?q=test");
+            } else {
+                panic!("expected redirect");
+            }
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_multiple_routes_dispatch_correct_one() {
+        Python::initialize();
+        Python::attach(|py| {
+            let ep1 = PyNone::get(py).to_owned().into_any().unbind();
+            let ep2 = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/users", ep1, None, Some("users".into()))
+                .unwrap();
+            router
+                .add_route(py, "/items/{item_id}", ep2, None, Some("items".into()))
+                .unwrap();
+
+            // Match first route.
+            let scope = make_http_scope(py, "/users", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+            assert!(resolved.path_params.is_empty());
+            assert_eq!(resolved.entry_index, Some(0));
+
+            // Match second route.
+            let scope = make_http_scope(py, "/items/42", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+            assert_eq!(resolved.path_params.get("item_id"), Some(&"42".to_owned()));
+            assert_eq!(resolved.entry_index, Some(1));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_websocket_route_dispatch() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_websocket_route(py, "/ws/{room}", endpoint, Some("ws-room".into()))
+                .unwrap();
+
+            // WebSocket scope type → dispatch.
+            let scope = make_ws_scope(py, "/ws/lobby");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+            assert_eq!(resolved.path_params.get("room"), Some(&"lobby".to_owned()));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_websocket_route_http_scope_not_found() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_websocket_route(py, "/ws", endpoint, None)
+                .unwrap();
+
+            // HTTP scope hitting a websocket route → NotFound.
+            let scope = make_http_scope(py, "/ws", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::NotFound);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_websocket_no_match_closes() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/http-only", endpoint, None, None)
+                .unwrap();
+
+            // WebSocket scope with no matching ws route → close.
+            let scope = make_ws_scope(py, "/nonexistent");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::WebSocketClose);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_mount_dispatch() {
+        Python::initialize();
+        Python::attach(|py| {
+            // Create a trivial callable (lambda) as the mounted app.
+            let app = py
+                .eval(pyo3::ffi::c_str!("lambda *a: None"), None, None)
+                .unwrap()
+                .unbind();
             let mut router = Router::new(true, None);
             router
                 .mount(py, "/api", Some(app), Some("api".into()))
                 .unwrap();
 
-            let scope = PyDict::new(py);
-            scope.set_item("type", "http").unwrap();
-            scope.set_item("path", "/api/items/1").unwrap();
-            scope.set_item("method", "GET").unwrap();
+            let scope = make_http_scope(py, "/api/items/1", "GET");
             scope.set_item("root_path", "").unwrap();
-
             let resolved = router.resolve_scope(&scope).unwrap();
-            assert!(matches!(resolved.outcome, MatchOutcome::Dispatch));
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
             assert_eq!(resolved.root_path.as_deref(), Some("/api"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_mount_exact_path() {
+        Python::initialize();
+        Python::attach(|py| {
+            let app = py
+                .eval(pyo3::ffi::c_str!("lambda *a: None"), None, None)
+                .unwrap()
+                .unbind();
+            let mut router = Router::new(true, None);
+            router
+                .mount(py, "/api", Some(app), Some("api".into()))
+                .unwrap();
+
+            // Exact mount path also dispatches.
+            let scope = make_http_scope(py, "/api", "GET");
+            scope.set_item("root_path", "").unwrap();
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_mount_without_app_returns_not_found() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut router = Router::new(true, None);
+            // Mount with no app (app=None) → NotFound.
+            router.mount(py, "/static", None, None).unwrap();
+
+            let scope = make_http_scope(py, "/static/file.txt", "GET");
+            scope.set_item("root_path", "").unwrap();
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::NotFound);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_root_path_stripping() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router
+                .add_route(py, "/items", endpoint, None, None)
+                .unwrap();
+
+            // When root_path is set, path is stripped before matching.
+            let scope = make_http_scope(py, "/v1/items", "GET");
+            scope.set_item("root_path", "/v1").unwrap();
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::Dispatch);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn router_empty_has_no_routes() {
+        Python::initialize();
+        Python::attach(|py| {
+            let router = Router::new(true, None);
+            let scope = make_http_scope(py, "/anything", "GET");
+            let resolved = router.resolve_scope(&scope).unwrap();
+            assert_eq!(resolved.outcome, MatchOutcome::NotFound);
         });
     }
 }

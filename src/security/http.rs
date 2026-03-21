@@ -373,11 +373,94 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(all(test, feature = "testing"))]
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- Pure Rust tests: no Python needed ---
+
+    #[test]
+    fn authenticate_value_bearer() {
+        assert_eq!(authenticate_value("bearer"), "Bearer");
+    }
+
+    #[test]
+    fn authenticate_value_basic() {
+        assert_eq!(authenticate_value("basic"), "Basic");
+    }
+
+    #[test]
+    fn authenticate_value_digest() {
+        assert_eq!(authenticate_value("digest"), "Digest");
+    }
+
+    #[test]
+    fn authenticate_value_all_uppercase() {
+        // "BEARER" → first.to_ascii_uppercase() = 'B', rest.to_ascii_lowercase() = "earer"
+        assert_eq!(authenticate_value("BEARER"), "Bearer");
+    }
+
+    #[test]
+    fn authenticate_value_mixed_case() {
+        assert_eq!(authenticate_value("Other"), "Other");
+    }
+
+    #[test]
+    fn authenticate_value_empty() {
+        assert_eq!(authenticate_value(""), "HTTP");
+    }
+
+    #[test]
+    fn authenticate_value_single_char() {
+        assert_eq!(authenticate_value("a"), "A");
+    }
+
+    #[test]
+    fn authenticate_value_single_uppercase_char() {
+        assert_eq!(authenticate_value("B"), "B");
+    }
+
+    #[test]
+    fn basic_authenticate_no_realm() {
+        assert_eq!(basic_authenticate(None), "Basic");
+    }
+
+    #[test]
+    fn basic_authenticate_with_realm() {
+        assert_eq!(basic_authenticate(Some("simple")), "Basic realm=\"simple\"");
+    }
+
+    #[test]
+    fn basic_authenticate_empty_realm() {
+        assert_eq!(basic_authenticate(Some("")), "Basic realm=\"\"");
+    }
+
+    #[test]
+    fn http_basic_credentials_fields() {
+        let creds = HTTPBasicCredentials {
+            username: String::from("john"),
+            password: String::from("secret"),
+        };
+        assert_eq!(creds.username, "john");
+        assert_eq!(creds.password, "secret");
+    }
+
+    #[test]
+    fn http_authorization_credentials_fields() {
+        let creds = HTTPAuthorizationCredentials {
+            scheme: String::from("Bearer"),
+            credentials: String::from("token123"),
+        };
+        assert_eq!(creds.scheme, "Bearer");
+        assert_eq!(creds.credentials, "token123");
+    }
+
+    // --- Python-backed tests ---
+
+    #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
+    #[cfg(feature = "testing")]
     fn request(py: Python<'_>, headers: &[(&str, &str)]) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         let headers_dict = PyDict::new(py);
@@ -394,6 +477,7 @@ mod tests {
             .unbind())
     }
 
+    #[cfg(feature = "testing")]
     fn dummy_model(py: Python<'_>, scheme: &str) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         let kwargs = PyDict::new(py);
@@ -404,6 +488,7 @@ mod tests {
             .unbind())
     }
 
+    #[cfg(feature = "testing")]
     fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         Ok(py
             .import("asyncio")?
@@ -411,7 +496,218 @@ mod tests {
             .unbind())
     }
 
+    // Construction tests use direct struct creation with dummy_model (SimpleNamespace)
+    // because ::new() calls openapi_model() which requires the full fastapi Python package.
+    // We're testing field layout and defaults, not the OpenAPI model creation.
+
     #[test]
+    #[cfg(feature = "testing")]
+    fn http_base_scheme_name_and_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let base = HTTPBase {
+                model: dummy_model(py, "bearer")?,
+                scheme_name: String::from("HTTPBase"),
+                auto_error: true,
+            };
+            assert_eq!(base.scheme_name, "HTTPBase");
+            assert!(base.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn http_base_auto_error_false() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let base = HTTPBase {
+                model: dummy_model(py, "bearer")?,
+                scheme_name: String::from("Custom"),
+                auto_error: false,
+            };
+            assert_eq!(base.scheme_name, "Custom");
+            assert!(!base.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn http_base_model_accessible() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let base = HTTPBase {
+                model: dummy_model(py, "bearer")?,
+                scheme_name: String::from("HTTPBase"),
+                auto_error: true,
+            };
+            let scheme: String = base.model.bind(py).getattr("scheme")?.extract()?;
+            assert_eq!(scheme, "bearer");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn http_bearer_struct_layout() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = HTTPBase {
+                model: dummy_model(py, "bearer")?,
+                scheme_name: String::from("HTTPBearer"),
+                auto_error: true,
+            };
+            // HTTPBearer is a unit struct extending HTTPBase
+            let _scheme = Py::new(py, (HTTPBearer {}, parent))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn http_basic_with_realm() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = HTTPBase {
+                model: dummy_model(py, "basic")?,
+                scheme_name: String::from("HTTPBasic"),
+                auto_error: true,
+            };
+            let basic = HTTPBasic {
+                realm: Some(String::from("simple")),
+            };
+            assert_eq!(basic.realm.as_deref(), Some("simple"));
+            assert_eq!(parent.scheme_name, "HTTPBasic");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn http_basic_no_realm() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = HTTPBase {
+                model: dummy_model(py, "basic")?,
+                scheme_name: String::from("HTTPBasic"),
+                auto_error: false,
+            };
+            let basic = HTTPBasic { realm: None };
+            assert!(basic.realm.is_none());
+            assert!(!parent.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn http_digest_struct_layout() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = HTTPBase {
+                model: dummy_model(py, "digest")?,
+                scheme_name: String::from("HTTPDigest"),
+                auto_error: true,
+            };
+            // HTTPDigest is a unit struct extending HTTPBase
+            let _scheme = Py::new(py, (HTTPDigest {}, parent))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_http_credentials_bearer_valid() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, &[("Authorization", "Bearer mytoken123")])?;
+            let result = extract_http_credentials(py, &req, true, "bearer", "Bearer")?;
+            let creds = result.bind(py);
+            assert_eq!(creds.getattr("scheme")?.extract::<String>()?, "Bearer");
+            assert_eq!(creds.getattr("credentials")?.extract::<String>()?, "mytoken123");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_http_credentials_wrong_scheme_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, &[("Authorization", "Basic notbearer")])?;
+            let result = extract_http_credentials(py, &req, true, "bearer", "Bearer");
+            assert!(result.is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_http_credentials_missing_optional() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, &[])?;
+            let result = extract_http_credentials(py, &req, false, "bearer", "Bearer")?;
+            assert!(result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_http_credentials_wrong_scheme_optional() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, &[("Authorization", "Basic notbearer")])?;
+            let result = extract_http_credentials(py, &req, false, "bearer", "Bearer")?;
+            assert!(result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_http_credentials_digest_valid() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, &[("Authorization", "Digest foobar")])?;
+            let result = extract_http_credentials(py, &req, true, "digest", "Digest")?;
+            let creds = result.bind(py);
+            assert_eq!(creds.getattr("scheme")?.extract::<String>()?, "Digest");
+            assert_eq!(creds.getattr("credentials")?.extract::<String>()?, "foobar");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_http_credentials_trims_whitespace() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, &[("Authorization", "Bearer  mytoken ")])?;
+            let result = extract_http_credentials(py, &req, true, "bearer", "Bearer")?;
+            let creds = result.bind(py);
+            assert_eq!(creds.getattr("credentials")?.extract::<String>()?, "mytoken");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
     fn http_basic_decodes_credentials() {
         Python::initialize();
@@ -447,6 +743,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
     fn http_bearer_optional_returns_none() {
         Python::initialize();

@@ -337,8 +337,296 @@ mod tests {
             .unbind())
     }
 
-    // These extractor integration tests execute Python coroutines, so they only run with
-    // the dedicated testing feature enabled.
+    // --- Pure Rust tests ---
+
+    #[test]
+    fn oauth2_password_request_form_splits_scopes() {
+        let form = OAuth2PasswordRequestForm::new(
+            Some(String::from("password")),
+            String::from("alice"),
+            String::from("secret"),
+            Some(String::from("read write")),
+            None,
+            None,
+        );
+        assert_eq!(form.scopes, vec!["read", "write"]);
+    }
+
+    #[test]
+    fn oauth2_password_request_form_no_scope() {
+        let form = OAuth2PasswordRequestForm::new(
+            None,
+            String::from("bob"),
+            String::from("pass"),
+            None,
+            None,
+            None,
+        );
+        assert!(form.scopes.is_empty());
+        assert!(form.grant_type.is_none());
+    }
+
+    #[test]
+    fn oauth2_password_request_form_empty_scope() {
+        let form = OAuth2PasswordRequestForm::new(
+            None,
+            String::from("u"),
+            String::from("p"),
+            Some(String::new()),
+            None,
+            None,
+        );
+        assert!(form.scopes.is_empty());
+    }
+
+    #[test]
+    fn oauth2_password_request_form_single_scope() {
+        let form = OAuth2PasswordRequestForm::new(
+            None,
+            String::from("u"),
+            String::from("p"),
+            Some(String::from("admin")),
+            None,
+            None,
+        );
+        assert_eq!(form.scopes, vec!["admin"]);
+    }
+
+    #[test]
+    fn oauth2_password_request_form_preserves_fields() {
+        let form = OAuth2PasswordRequestForm::new(
+            Some(String::from("password")),
+            String::from("alice"),
+            String::from("s3cret"),
+            Some(String::from("read")),
+            Some(String::from("client1")),
+            Some(String::from("clientsecret")),
+        );
+        assert_eq!(form.grant_type.as_deref(), Some("password"));
+        assert_eq!(form.username, "alice");
+        assert_eq!(form.password, "s3cret");
+        assert_eq!(form.scopes, vec!["read"]);
+        assert_eq!(form.client_id.as_deref(), Some("client1"));
+        assert_eq!(form.client_secret.as_deref(), Some("clientsecret"));
+    }
+
+    #[test]
+    fn oauth2_password_request_form_whitespace_scopes() {
+        let form = OAuth2PasswordRequestForm::new(
+            None,
+            String::from("u"),
+            String::from("p"),
+            Some(String::from("  a  b   c  ")),
+            None,
+            None,
+        );
+        assert_eq!(form.scopes, vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn oauth2_password_request_form_strict_sets_grant_type() {
+        let (_, parent) = OAuth2PasswordRequestFormStrict::new(
+            String::from("password"),
+            String::from("alice"),
+            String::from("secret"),
+            None,
+            None,
+            None,
+        );
+        assert_eq!(parent.grant_type, Some(String::from("password")));
+        assert_eq!(parent.username, "alice");
+        assert_eq!(parent.password, "secret");
+        assert!(parent.scopes.is_empty());
+    }
+
+    #[test]
+    fn oauth2_password_request_form_strict_with_scopes() {
+        let (_, parent) = OAuth2PasswordRequestFormStrict::new(
+            String::from("password"),
+            String::from("bob"),
+            String::from("pw"),
+            Some(String::from("read write")),
+            Some(String::from("cid")),
+            Some(String::from("csec")),
+        );
+        assert_eq!(parent.scopes, vec!["read", "write"]);
+        assert_eq!(parent.client_id.as_deref(), Some("cid"));
+        assert_eq!(parent.client_secret.as_deref(), Some("csec"));
+    }
+
+    #[test]
+    fn security_scopes_builds_scope_str() {
+        let scopes = SecurityScopes::new(Some(vec![
+            String::from("items:read"),
+            String::from("users:write"),
+        ]));
+        assert_eq!(scopes.scope_str, "items:read users:write");
+    }
+
+    #[test]
+    fn security_scopes_none() {
+        let scopes = SecurityScopes::new(None);
+        assert!(scopes.scopes.is_empty());
+        assert_eq!(scopes.scope_str, "");
+    }
+
+    #[test]
+    fn security_scopes_empty_vec() {
+        let scopes = SecurityScopes::new(Some(vec![]));
+        assert!(scopes.scopes.is_empty());
+        assert_eq!(scopes.scope_str, "");
+    }
+
+    #[test]
+    fn security_scopes_single() {
+        let scopes = SecurityScopes::new(Some(vec![String::from("admin")]));
+        assert_eq!(scopes.scopes, vec!["admin"]);
+        assert_eq!(scopes.scope_str, "admin");
+    }
+
+    // --- Python-backed tests ---
+
+    // Construction tests use direct struct creation with dummy_model (SimpleNamespace)
+    // because ::new() calls openapi_model() which requires the full fastapi Python package.
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn oauth2_scheme_name_and_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let oauth = OAuth2 {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OAuth2"),
+                auto_error: true,
+            };
+            assert_eq!(oauth.scheme_name, "OAuth2");
+            assert!(oauth.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn oauth2_auto_error_false() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let oauth = OAuth2 {
+                model: dummy_model(py)?,
+                scheme_name: String::from("MyOAuth"),
+                auto_error: false,
+            };
+            assert_eq!(oauth.scheme_name, "MyOAuth");
+            assert!(!oauth.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn oauth2_password_bearer_struct_layout() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = OAuth2 {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OAuth2PasswordBearer"),
+                auto_error: true,
+            };
+            let _scheme = Py::new(py, (OAuth2PasswordBearer {}, parent))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn oauth2_auth_code_bearer_struct_layout() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = OAuth2 {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OAuth2AuthorizationCodeBearer"),
+                auto_error: true,
+            };
+            let _scheme = Py::new(py, (OAuth2AuthorizationCodeBearer {}, parent))?;
+            assert_eq!(
+                _scheme
+                    .bind(py)
+                    .getattr("scheme_name")?
+                    .extract::<String>()?,
+                "OAuth2AuthorizationCodeBearer"
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_bearer_token_valid() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, Some("Bearer testtoken"))?;
+            let result = extract_bearer_token(py, &req, true)?;
+            assert_eq!(result.bind(py).extract::<String>()?, "testtoken");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_bearer_token_trims_whitespace() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, Some("Bearer  testtoken "))?;
+            let result = extract_bearer_token(py, &req, true)?;
+            assert_eq!(result.bind(py).extract::<String>()?, "testtoken");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_bearer_token_wrong_scheme_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, Some("Basic something"))?;
+            let result = extract_bearer_token(py, &req, true);
+            assert!(result.is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_bearer_token_missing_optional() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, None)?;
+            let result = extract_bearer_token(py, &req, false)?;
+            assert!(result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn extract_bearer_token_wrong_scheme_optional() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let req = request(py, Some("Other token"))?;
+            let result = extract_bearer_token(py, &req, false)?;
+            assert!(result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
     #[test]
     #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
@@ -377,27 +665,5 @@ mod tests {
             Ok(())
         })
         .unwrap();
-    }
-
-    #[test]
-    fn oauth2_password_request_form_splits_scopes() {
-        let form = OAuth2PasswordRequestForm::new(
-            Some(String::from("password")),
-            String::from("alice"),
-            String::from("secret"),
-            Some(String::from("read write")),
-            None,
-            None,
-        );
-        assert_eq!(form.scopes, vec!["read", "write"]);
-    }
-
-    #[test]
-    fn security_scopes_builds_scope_str() {
-        let scopes = SecurityScopes::new(Some(vec![
-            String::from("items:read"),
-            String::from("users:write"),
-        ]));
-        assert_eq!(scopes.scope_str, "items:read users:write");
     }
 }

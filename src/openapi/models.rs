@@ -735,6 +735,427 @@ mod pure_tests {
             })
         );
     }
+    #[test]
+    fn contact_default_serializes_empty() {
+        let c = Contact::default();
+        assert_eq!(serde_json::to_value(&c).unwrap(), json!({}));
+    }
+
+    #[test]
+    fn contact_with_fields_omits_none() {
+        let c = Contact {
+            name: Some("Alice".to_owned()),
+            email: Some("alice@example.com".to_owned()),
+            ..Contact::default()
+        };
+        let v = serde_json::to_value(&c).unwrap();
+        assert_eq!(v["name"], "Alice");
+        assert_eq!(v["email"], "alice@example.com");
+        assert!(v.get("url").is_none());
+    }
+
+    #[test]
+    fn license_serialization() {
+        let l = License {
+            name: "MIT".to_owned(),
+            url: Some("https://opensource.org/licenses/MIT".to_owned()),
+            ..License::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&l).unwrap(),
+            json!({ "name": "MIT", "url": "https://opensource.org/licenses/MIT" })
+        );
+    }
+
+    #[test]
+    fn server_variable_renames_enum_field() {
+        let sv = ServerVariable {
+            enum_values: Some(vec!["v1".to_owned(), "v2".to_owned()]),
+            default: "v1".to_owned(),
+            ..ServerVariable::default()
+        };
+        let v = serde_json::to_value(&sv).unwrap();
+        // Field is renamed from enum_values to "enum"
+        assert_eq!(v["enum"], json!(["v1", "v2"]));
+        assert_eq!(v["default"], "v1");
+        assert!(v.get("enum_values").is_none());
+    }
+
+    #[test]
+    fn server_with_variables_preserves_indexmap_order() {
+        let mut vars = IndexMap::new();
+        vars.insert("beta".to_owned(), ServerVariable { default: "b".to_owned(), ..ServerVariable::default() });
+        vars.insert("alpha".to_owned(), ServerVariable { default: "a".to_owned(), ..ServerVariable::default() });
+        let s = Server {
+            url: "https://api.example.com".to_owned(),
+            variables: Some(vars),
+            ..Server::default()
+        };
+        // Serialize to string to preserve IndexMap order (serde_json::Value uses BTreeMap)
+        let json_str = serde_json::to_string(&s).unwrap();
+        let beta_pos = json_str.find("\"beta\"").expect("beta key present");
+        let alpha_pos = json_str.find("\"alpha\"").expect("alpha key present");
+        assert!(beta_pos < alpha_pos, "IndexMap must preserve insertion order: beta before alpha");
+    }
+
+    #[test]
+    fn reference_uses_dollar_ref_key() {
+        let r = Reference { reference: "#/components/schemas/Foo".to_owned() };
+        assert_eq!(
+            serde_json::to_value(&r).unwrap(),
+            json!({ "$ref": "#/components/schemas/Foo" })
+        );
+    }
+
+    #[test]
+    fn schema_ref_and_type_renames() {
+        let s = Schema {
+            reference: Some("#/components/schemas/Bar".to_owned()),
+            type_: Some(json!("string")),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["$ref"], "#/components/schemas/Bar");
+        assert_eq!(v["type"], "string");
+        assert!(v.get("reference").is_none());
+        assert!(v.get("type_").is_none());
+    }
+
+    #[test]
+    fn schema_enum_and_const_renames() {
+        let s = Schema {
+            enum_values: Some(vec![json!("a"), json!("b")]),
+            const_value: Some(json!("a")),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["enum"], json!(["a", "b"]));
+        assert_eq!(v["const"], "a");
+    }
+
+    #[test]
+    fn schema_skip_serializing_none_fields() {
+        let s = Schema::default();
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v, json!({}), "Default schema should serialize as empty object");
+    }
+
+    #[test]
+    fn parameter_in_field_rename() {
+        let p = Parameter {
+            name: "q".to_owned(),
+            in_: "query".to_owned(),
+            required: Some(true),
+            ..Parameter::default()
+        };
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["in"], "query");
+        assert_eq!(v["name"], "q");
+        assert_eq!(v["required"], true);
+        assert!(v.get("in_").is_none());
+    }
+
+    #[test]
+    fn operation_with_tags_and_responses() {
+        let mut responses = IndexMap::new();
+        responses.insert("200".to_owned(), Response {
+            description: "Successful Response".to_owned(),
+            ..Response::default()
+        });
+        let op = Operation {
+            tags: Some(vec!["items".to_owned()]),
+            operation_id: Some("get_items".to_owned()),
+            responses: Some(responses),
+            ..Operation::default()
+        };
+        let v = serde_json::to_value(&op).unwrap();
+        assert_eq!(v["tags"], json!(["items"]));
+        assert_eq!(v["operationId"], "get_items");
+        assert_eq!(v["responses"]["200"]["description"], "Successful Response");
+    }
+
+    #[test]
+    fn path_item_with_get_operation() {
+        let op = Operation {
+            summary: Some("List things".to_owned()),
+            ..Operation::default()
+        };
+        let pi = PathItem {
+            get: Some(op),
+            ..PathItem::default()
+        };
+        let v = serde_json::to_value(&pi).unwrap();
+        assert_eq!(v["get"]["summary"], "List things");
+        assert!(v.get("post").is_none());
+        assert!(v.get("put").is_none());
+    }
+
+    #[test]
+    fn security_scheme_type_rename() {
+        let ss = SecurityScheme {
+            type_: "http".to_owned(),
+            scheme: Some("bearer".to_owned()),
+            bearer_format: Some("JWT".to_owned()),
+            ..SecurityScheme::default()
+        };
+        let v = serde_json::to_value(&ss).unwrap();
+        assert_eq!(v["type"], "http");
+        assert_eq!(v["scheme"], "bearer");
+        assert_eq!(v["bearerFormat"], "JWT");
+        assert!(v.get("type_").is_none());
+    }
+
+    #[test]
+    fn components_with_schemas_map() {
+        let mut schemas = IndexMap::new();
+        schemas.insert("Item".to_owned(), json!({ "type": "object", "properties": {} }));
+        let c = Components {
+            schemas: Some(schemas),
+            ..Components::default()
+        };
+        let v = serde_json::to_value(&c).unwrap();
+        assert_eq!(v["schemas"]["Item"]["type"], "object");
+        assert!(v.get("responses").is_none());
+    }
+
+    #[test]
+    fn tag_with_description() {
+        let t = Tag {
+            name: "users".to_owned(),
+            description: Some("User operations".to_owned()),
+            ..Tag::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&t).unwrap(),
+            json!({ "name": "users", "description": "User operations" })
+        );
+    }
+
+    #[test]
+    fn discriminator_with_mapping() {
+        let mut mapping = IndexMap::new();
+        mapping.insert("dog".to_owned(), "#/components/schemas/Dog".to_owned());
+        mapping.insert("cat".to_owned(), "#/components/schemas/Cat".to_owned());
+        let d = Discriminator {
+            property_name: "pet_type".to_owned(),
+            mapping: Some(mapping),
+        };
+        let v = serde_json::to_value(&d).unwrap();
+        assert_eq!(v["propertyName"], "pet_type");
+        assert_eq!(v["mapping"]["dog"], "#/components/schemas/Dog");
+    }
+
+    #[test]
+    fn callback_flattened_paths() {
+        let mut paths = IndexMap::new();
+        paths.insert("{$request.body#/callbackUrl}".to_owned(), PathItem::default());
+        let cb = Callback { paths };
+        let v = serde_json::to_value(&cb).unwrap();
+        assert!(v["{$request.body#/callbackUrl}"].is_object());
+    }
+
+    #[test]
+    fn xml_serialization() {
+        let x = XML {
+            name: Some("item".to_owned()),
+            attribute: Some(true),
+            ..XML::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&x).unwrap(),
+            json!({ "name": "item", "attribute": true })
+        );
+    }
+
+    #[test]
+    fn openapi_with_servers_list() {
+        let spec = OpenAPI {
+            openapi: "3.1.0".to_owned(),
+            info: Info { title: "API".to_owned(), version: "1.0".to_owned(), ..Info::default() },
+            servers: Some(vec![
+                Server { url: "/".to_owned(), description: Some("Default".to_owned()), ..Server::default() },
+                Server { url: "https://prod.example.com".to_owned(), ..Server::default() },
+            ]),
+            ..OpenAPI::default()
+        };
+        let v = serde_json::to_value(&spec).unwrap();
+        assert_eq!(v["servers"][0]["url"], "/");
+        assert_eq!(v["servers"][0]["description"], "Default");
+        assert_eq!(v["servers"][1]["url"], "https://prod.example.com");
+        assert!(v["servers"][1].get("description").is_none());
+    }
+
+    #[test]
+    fn indexmap_preserves_path_order() {
+        let mut paths = IndexMap::new();
+        paths.insert("/zebra".to_owned(), PathItem::default());
+        paths.insert("/alpha".to_owned(), PathItem::default());
+        paths.insert("/middle".to_owned(), PathItem::default());
+        let spec = OpenAPI {
+            openapi: "3.1.0".to_owned(),
+            info: Info { title: "T".to_owned(), version: "1".to_owned(), ..Info::default() },
+            paths: Some(paths),
+            ..OpenAPI::default()
+        };
+        // Serialize to string to preserve IndexMap order
+        let json_str = serde_json::to_string(&spec).unwrap();
+        let zebra_pos = json_str.find("\"/zebra\"").expect("zebra key present");
+        let alpha_pos = json_str.find("\"/alpha\"").expect("alpha key present");
+        let middle_pos = json_str.find("\"/middle\"").expect("middle key present");
+        assert!(zebra_pos < alpha_pos, "zebra before alpha");
+        assert!(alpha_pos < middle_pos, "alpha before middle");
+    }
+
+    #[test]
+    fn openapi_round_trip_serialize_deserialize() {
+        let mut schemas = IndexMap::new();
+        schemas.insert("Item".to_owned(), json!({ "type": "object" }));
+        let spec = OpenAPI {
+            openapi: "3.1.0".to_owned(),
+            info: Info {
+                title: "Round Trip API".to_owned(),
+                version: "2.0.0".to_owned(),
+                description: Some("A test".to_owned()),
+                ..Info::default()
+            },
+            components: Some(Components {
+                schemas: Some(schemas),
+                ..Components::default()
+            }),
+            ..OpenAPI::default()
+        };
+        let json_str = serde_json::to_string(&spec).unwrap();
+        let roundtripped: OpenAPI = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(
+            serde_json::to_value(&spec).unwrap(),
+            serde_json::to_value(&roundtripped).unwrap()
+        );
+    }
+
+    #[test]
+    fn oauth_flow_serialization() {
+        let mut scopes = IndexMap::new();
+        scopes.insert("read".to_owned(), "Read access".to_owned());
+        let flow = OAuthFlow {
+            authorization_url: Some("https://example.com/auth".to_owned()),
+            scopes: Some(scopes),
+            ..OAuthFlow::default()
+        };
+        let v = serde_json::to_value(&flow).unwrap();
+        assert_eq!(v["authorizationUrl"], "https://example.com/auth");
+        assert_eq!(v["scopes"]["read"], "Read access");
+    }
+
+    #[test]
+    fn schema_all_of_serialization() {
+        let s = Schema {
+            all_of: Some(vec![json!({"type": "string"}), json!({"minLength": 1})]),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["allOf"][0]["type"], "string");
+        assert_eq!(v["allOf"][1]["minLength"], 1);
+    }
+
+    #[test]
+    fn schema_any_of_serialization() {
+        let s = Schema {
+            any_of: Some(vec![json!({"type": "string"}), json!({"type": "integer"})]),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["anyOf"][0]["type"], "string");
+        assert_eq!(v["anyOf"][1]["type"], "integer");
+    }
+
+    #[test]
+    fn schema_one_of_serialization() {
+        let s = Schema {
+            one_of: Some(vec![json!({"type": "string"})]),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["oneOf"].is_array());
+        assert_eq!(v["oneOf"][0]["type"], "string");
+    }
+
+    #[test]
+    fn schema_items_serialization() {
+        let s = Schema {
+            type_: Some(json!("array")),
+            items: Some(json!({"type": "integer"})),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["type"], "array");
+        assert_eq!(v["items"]["type"], "integer");
+    }
+
+    #[test]
+    fn media_type_with_schema() {
+        let mt = MediaType {
+            schema_: Some(json!({"type": "object"})),
+            ..MediaType::default()
+        };
+        let v = serde_json::to_value(&mt).unwrap();
+        assert_eq!(v["schema"]["type"], "object");
+    }
+
+    #[test]
+    fn request_body_serialization() {
+        let mut content = IndexMap::new();
+        content.insert("application/json".to_owned(), MediaType {
+            schema_: Some(json!({"type": "object"})),
+            ..MediaType::default()
+        });
+        let rb = RequestBody {
+            required: Some(true),
+            content: Some(content),
+            ..RequestBody::default()
+        };
+        let v = serde_json::to_value(&rb).unwrap();
+        assert_eq!(v["required"], true);
+        assert_eq!(v["content"]["application/json"]["schema"]["type"], "object");
+    }
+
+    #[test]
+    fn encoding_content_type_rename() {
+        let e = Encoding {
+            content_type: Some("application/xml".to_owned()),
+            ..Encoding::default()
+        };
+        let v = serde_json::to_value(&e).unwrap();
+        assert_eq!(v["contentType"], "application/xml");
+        assert!(v.get("content_type").is_none());
+    }
+
+    #[test]
+    fn link_operation_id_rename() {
+        let l = Link {
+            operation_id: Some("getUser".to_owned()),
+            description: Some("Get user by ID".to_owned()),
+            ..Link::default()
+        };
+        let v = serde_json::to_value(&l).unwrap();
+        assert_eq!(v["operationId"], "getUser");
+        assert_eq!(v["description"], "Get user by ID");
+        assert!(v.get("operation_id").is_none());
+    }
+
+    #[test]
+    fn schema_not_and_if_renames() {
+        let s = Schema {
+            not_schema: Some(json!({"type": "string"})),
+            if_schema: Some(json!({"type": "integer"})),
+            ..Schema::default()
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["not"]["type"], "string");
+        assert_eq!(v["if"]["type"], "integer");
+        assert!(v.get("not_schema").is_none());
+        assert!(v.get("if_schema").is_none());
+    }
+
 }
 
 #[cfg(all(test, feature = "testing"))]

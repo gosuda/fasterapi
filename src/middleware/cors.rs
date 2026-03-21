@@ -480,4 +480,209 @@ async def app(scope, receive, send):
             );
         });
     }
+
+    // --- New pure-Rust tests ---
+
+    #[test]
+    fn cors_wildcard_origin_allows_any() {
+        let mut s = state();
+        s.allow_all_origins = true;
+        assert!(s.is_allowed_origin("https://anything.example").unwrap());
+        assert!(s.is_allowed_origin("").unwrap());
+    }
+
+    #[test]
+    fn cors_origin_matching_is_case_sensitive() {
+        assert!(!state().is_allowed_origin("HTTPS://ALLOWED.EXAMPLE").unwrap());
+    }
+
+    #[test]
+    fn cors_no_origin_no_regex_returns_false() {
+        let s = CorsState {
+            allow_origins: vec![],
+            allow_methods: vec![],
+            allow_headers: vec![],
+            allow_credentials: false,
+            allow_origin_regex: None,
+            expose_headers: vec![],
+            max_age: 0,
+            allow_all_origins: false,
+            allow_all_headers: false,
+        };
+        assert!(!s.is_allowed_origin("https://any.example").unwrap());
+    }
+
+    #[test]
+    fn cors_multiple_allowed_origins() {
+        let s = CorsState {
+            allow_origins: vec![
+                "https://a.example".to_owned(),
+                "https://b.example".to_owned(),
+            ],
+            allow_methods: vec!["GET".to_owned()],
+            allow_headers: vec![],
+            allow_credentials: false,
+            allow_origin_regex: None,
+            expose_headers: vec![],
+            max_age: 600,
+            allow_all_origins: false,
+            allow_all_headers: false,
+        };
+        assert!(s.is_allowed_origin("https://a.example").unwrap());
+        assert!(s.is_allowed_origin("https://b.example").unwrap());
+        assert!(!s.is_allowed_origin("https://c.example").unwrap());
+    }
+
+    #[test]
+    fn cors_preflight_success_returns_200() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (status, _headers, body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(body, "OK");
+    }
+
+    #[test]
+    fn cors_preflight_rejects_disallowed_method() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"DELETE".to_vec()),
+        ];
+        let (status, _headers, body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(status, 400);
+        assert!(body.contains("method"));
+    }
+
+    #[test]
+    fn cors_preflight_rejects_disallowed_origin() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://evil.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (status, _headers, body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(status, 400);
+        assert!(body.contains("origin"));
+    }
+
+    #[test]
+    fn cors_preflight_includes_max_age_header() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (_status, headers, _body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(get_header(&headers, "access-control-max-age").as_deref(), Some("600"));
+    }
+
+    #[test]
+    fn cors_preflight_includes_allow_methods() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (_status, headers, _body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(
+            get_header(&headers, "access-control-allow-methods").as_deref(),
+            Some("GET, POST")
+        );
+    }
+
+    #[test]
+    fn cors_preflight_credentials_flag() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (_status, headers, _body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(
+            get_header(&headers, "access-control-allow-credentials").as_deref(),
+            Some("true")
+        );
+    }
+
+    #[test]
+    fn cors_preflight_no_credentials_omits_header() {
+        let mut s = state();
+        s.allow_credentials = false;
+        s.allow_all_origins = true;
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://any.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (_status, headers, _body) = s.preflight_response(&request_headers).unwrap();
+        assert!(get_header(&headers, "access-control-allow-credentials").is_none());
+    }
+
+    #[test]
+    fn cors_preflight_wildcard_all_headers_echoes_requested() {
+        let mut s = state();
+        s.allow_all_headers = true;
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+            (b"access-control-request-headers".to_vec(), b"X-Custom, X-Other".to_vec()),
+        ];
+        let (status, headers, _body) = s.preflight_response(&request_headers).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(
+            get_header(&headers, "access-control-allow-headers").as_deref(),
+            Some("X-Custom, X-Other")
+        );
+    }
+
+    #[test]
+    fn cors_simple_headers_wildcard_origin() {
+        let mut s = state();
+        s.allow_all_origins = true;
+        s.allow_credentials = false;
+        let request_headers = vec![];
+        let mut headers = Vec::new();
+        s.apply_simple_headers(&request_headers, "https://any.example", &mut headers).unwrap();
+        assert_eq!(
+            get_header(&headers, "access-control-allow-origin").as_deref(),
+            Some("*")
+        );
+    }
+
+    #[test]
+    fn cors_simple_headers_expose_headers() {
+        let request_headers = vec![];
+        let mut headers = Vec::new();
+        state()
+            .apply_simple_headers(&request_headers, "https://allowed.example", &mut headers)
+            .unwrap();
+        assert_eq!(
+            get_header(&headers, "access-control-expose-headers").as_deref(),
+            Some("X-Trace")
+        );
+    }
+
+    #[test]
+    fn cors_simple_headers_no_expose_when_empty() {
+        let mut s = state();
+        s.expose_headers = vec![];
+        let request_headers = vec![];
+        let mut headers = Vec::new();
+        s.apply_simple_headers(&request_headers, "https://allowed.example", &mut headers).unwrap();
+        assert!(get_header(&headers, "access-control-expose-headers").is_none());
+    }
+
+    #[test]
+    fn cors_preflight_content_type_and_content_length() {
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://allowed.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+        let (_status, headers, body) = state().preflight_response(&request_headers).unwrap();
+        assert_eq!(
+            get_header(&headers, "content-type").as_deref(),
+            Some("text/plain; charset=utf-8")
+        );
+        assert_eq!(
+            get_header(&headers, "content-length").as_deref(),
+            Some(&body.len().to_string() as &str)
+        );
+    }
 }

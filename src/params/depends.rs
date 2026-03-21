@@ -166,4 +166,134 @@ mod tests {
         assert_eq!(scopes, vec!["read", "write"]);
         assert!(!dep.use_cache);
     }
+
+    // ------ Additional pure Rust tests ------
+
+    #[test]
+    fn depends_dependency_is_none() {
+        let d = Depends::new(None, true);
+        assert!(d.dependency.is_none());
+    }
+
+    #[test]
+    fn security_scopes_empty_vec() {
+        let (sec, dep) = Security::new(None, Some(vec![]), true);
+        assert_eq!(sec.scopes, Some(vec![]));
+        assert!(dep.use_cache);
+    }
+
+    #[test]
+    fn security_scopes_single() {
+        let (sec, _) = Security::new(None, Some(vec!["read".to_owned()]), true);
+        let scopes = sec.scopes.unwrap();
+        assert_eq!(scopes.len(), 1);
+        assert_eq!(scopes[0], "read");
+    }
+
+    #[test]
+    fn security_scopes_three() {
+        let (sec, dep) = Security::new(
+            None,
+            Some(vec!["read".to_owned(), "write".to_owned(), "admin".to_owned()]),
+            false,
+        );
+        let scopes = sec.scopes.unwrap();
+        assert_eq!(scopes.len(), 3);
+        assert_eq!(scopes, vec!["read", "write", "admin"]);
+        assert!(!dep.use_cache);
+    }
+
+    #[test]
+    fn security_inherits_depends_use_cache_false() {
+        let (_, dep) = Security::new(None, None, false);
+        assert!(!dep.use_cache);
+    }
+
+    #[test]
+    fn security_dependency_is_none() {
+        let (_, dep) = Security::new(None, None, true);
+        assert!(dep.dependency.is_none());
+    }
+
+    #[test]
+    fn depends_frozen_fields_accessible() {
+        // Verify the struct fields are accessible (pyclass(frozen) makes them immutable
+        // from Python; from Rust we can still read them).
+        let d = Depends::new(None, true);
+        let _ = d.use_cache;
+        let _ = &d.dependency;
+    }
+
+    // ------ Python-backed tests ------
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn depends_with_python_callable() {
+        Python::try_attach(|py| {
+            let func = py.eval(c"lambda: 42", None, None).unwrap().unbind();
+            let d = Depends::new(Some(func), true);
+            assert!(d.dependency.is_some());
+            // Call it and verify it returns 42.
+            let result: i64 = d.dependency.unwrap().call0(py).unwrap().extract(py).unwrap();
+            assert_eq!(result, 42);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn depends_hash_differs_with_cache_flag() {
+        Python::try_attach(|py| {
+            let d1 = Depends::new(None, true);
+            let d2 = Depends::new(None, false);
+            assert_ne!(d1.__hash__(py).unwrap(), d2.__hash__(py).unwrap());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn depends_hash_same_dep_same_cache() {
+        Python::try_attach(|py| {
+            let obj1: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
+            let obj2: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
+            let d1 = Depends::new(Some(obj1), true);
+            let d2 = Depends::new(Some(obj2), true);
+            assert_eq!(d1.__hash__(py).unwrap(), d2.__hash__(py).unwrap());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn depends_repr_none_dep() {
+        Python::try_attach(|py| {
+            let d = Depends::new(None, true);
+            let r = d.__repr__(py);
+            assert!(r.contains("None"), "repr should contain None: {r}");
+            assert!(r.contains("True") || r.contains("true"), "repr should contain cache flag: {r}");
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn depends_repr_use_cache_false() {
+        Python::try_attach(|py| {
+            let d = Depends::new(None, false);
+            let r = d.__repr__(py);
+            assert!(r.contains("False") || r.contains("false"), "repr should contain False: {r}");
+        });
+    }
+
+    #[test]
+    fn security_repr_with_scopes() {
+        let (sec, _) = Security::new(None, Some(vec!["read".to_owned()]), true);
+        let r = sec.__repr__();
+        assert!(r.contains("Security"), "repr should contain Security: {r}");
+        assert!(r.contains("read"), "repr should contain scope: {r}");
+    }
+
+    #[test]
+    fn security_repr_no_scopes() {
+        let (sec, _) = Security::new(None, None, true);
+        let r = sec.__repr__();
+        assert!(r.contains("None"), "repr should contain None: {r}");
+    }
 }

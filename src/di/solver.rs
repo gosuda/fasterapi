@@ -672,10 +672,99 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+// Pure-Rust tests (no Python interpreter needed).
+#[cfg(test)]
+mod pure_tests {
+    use super::*;
+
+    // -------------------------------------------------------------------
+    // path_param_names
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn path_param_names_single() {
+        let names = path_param_names("/items/{item_id}");
+        assert_eq!(names.len(), 1);
+        assert!(names.contains("item_id"));
+    }
+
+    #[test]
+    fn path_param_names_multiple() {
+        let names = path_param_names("/users/{user_id}/posts/{post_id}");
+        assert_eq!(names.len(), 2);
+        assert!(names.contains("user_id"));
+        assert!(names.contains("post_id"));
+    }
+
+    #[test]
+    fn path_param_names_no_params() {
+        let names = path_param_names("/items/all");
+        assert!(names.is_empty());
+    }
+
+    #[test]
+    fn path_param_names_empty_path() {
+        let names = path_param_names("");
+        assert!(names.is_empty());
+    }
+
+    #[test]
+    fn path_param_names_with_type_hint_colon() {
+        // "/items/{item_id:int}" — colon terminates the name.
+        let names = path_param_names("/items/{item_id:int}");
+        assert_eq!(names.len(), 1);
+        assert!(names.contains("item_id"));
+    }
+
+    #[test]
+    fn path_param_names_empty_braces_skipped() {
+        let names = path_param_names("/items/{}");
+        assert!(names.is_empty());
+    }
+
+    #[test]
+    fn path_param_names_adjacent_params() {
+        let names = path_param_names("/{a}{b}");
+        assert_eq!(names.len(), 2);
+        assert!(names.contains("a"));
+        assert!(names.contains("b"));
+    }
+
+    #[test]
+    fn path_param_names_trailing_text() {
+        let names = path_param_names("/files/{path}.json");
+        assert_eq!(names.len(), 1);
+        assert!(names.contains("path"));
+    }
+
+    #[test]
+    fn path_param_names_duplicate_name_deduped() {
+        // Same param name appears twice — HashSet deduplicates.
+        let names = path_param_names("/{id}/sub/{id}");
+        assert_eq!(names.len(), 1);
+        assert!(names.contains("id"));
+    }
+
+    #[test]
+    fn path_param_names_unclosed_brace_ignored() {
+        // Malformed: opening brace without closing.
+        let names = path_param_names("/items/{broken");
+        assert!(names.is_empty());
+    }
+
+    // -------------------------------------------------------------------
+    // append_field — routing to the correct vec
+    // -------------------------------------------------------------------
+
+    // append_field needs Py<PyAny>, tested below in Python-backed block.
+}
+
+// Python-backed tests.
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
     use pyo3::exceptions::PyValueError;
+    use pyo3::types::PyString;
 
     fn module_from_code<'py>(
         py: Python<'py>,
@@ -689,6 +778,10 @@ mod tests {
         PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
     }
 
+    // -------------------------------------------------------------------
+    // get_typed_annotation
+    // -------------------------------------------------------------------
+
     #[test]
     fn get_typed_annotation_resolves_forward_ref() {
         Python::initialize();
@@ -696,7 +789,7 @@ mod tests {
             let module =
                 module_from_code(py, "typed_annotation_test", "class User:\n    pass\n").unwrap();
             let globals = module.dict();
-            let annotation = pyo3::types::PyString::new(py, "User").into_any().unbind();
+            let annotation = PyString::new(py, "User").into_any().unbind();
             let resolved =
                 get_typed_annotation(py, annotation, globals.clone().into_any().unbind()).unwrap();
             assert_eq!(
@@ -710,6 +803,375 @@ mod tests {
             );
         });
     }
+
+    #[test]
+    fn get_typed_annotation_resolves_none_string_to_none_type() {
+        Python::initialize();
+        Python::attach(|py| {
+            let globals = pyo3::types::PyDict::new(py);
+            let annotation = PyString::new(py, "None").into_any().unbind();
+            let resolved =
+                get_typed_annotation(py, annotation, globals.into_any().unbind()).unwrap();
+            // "None" evaluates to Python's None; its type is NoneType.
+            assert!(resolved.bind(py).is_none());
+        });
+    }
+
+    #[test]
+    fn get_typed_annotation_passes_through_non_string() {
+        Python::initialize();
+        Python::attach(|py| {
+            let builtins = py.import("builtins").unwrap();
+            let int_type = builtins.getattr("int").unwrap().unbind();
+            let globals = pyo3::types::PyDict::new(py).into_any().unbind();
+            let resolved = get_typed_annotation(py, int_type, globals).unwrap();
+            assert_eq!(
+                resolved.bind(py).getattr("__name__").unwrap().extract::<String>().unwrap(),
+                "int"
+            );
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // is_dependency_marker
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn is_dependency_marker_recognises_depends() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "marker_test",
+                "class Marker:\n    dependency = None\n    use_cache = True\n",
+            ).unwrap();
+            let marker = module.getattr("Marker").unwrap().call0().unwrap();
+            assert!(is_dependency_marker(&marker).unwrap());
+        });
+    }
+
+    #[test]
+    fn is_dependency_marker_rejects_plain_object() {
+        Python::initialize();
+        Python::attach(|py| {
+            let obj = py.eval(c"42", None, None).unwrap();
+            assert!(!is_dependency_marker(&obj).unwrap());
+        });
+    }
+
+    #[test]
+    fn is_dependency_marker_rejects_partial_attrs() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "partial_marker",
+                "class Half:\n    dependency = None\n",
+            ).unwrap();
+            let obj = module.getattr("Half").unwrap().call0().unwrap();
+            assert!(!is_dependency_marker(&obj).unwrap());
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // is_field_descriptor
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn is_field_descriptor_with_in_attr() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "descriptor_test",
+                "class Desc:\n    in_ = 'query'\n",
+            ).unwrap();
+            let desc = module.getattr("Desc").unwrap().call0().unwrap();
+            assert!(is_field_descriptor(&desc).unwrap());
+        });
+    }
+
+    #[test]
+    fn is_field_descriptor_with_media_type() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "body_desc",
+                "class BodyDesc:\n    media_type = 'application/json'\n",
+            ).unwrap();
+            let desc = module.getattr("BodyDesc").unwrap().call0().unwrap();
+            assert!(is_field_descriptor(&desc).unwrap());
+        });
+    }
+
+    #[test]
+    fn is_field_descriptor_rejects_plain_object() {
+        Python::initialize();
+        Python::attach(|py| {
+            let obj = py.eval(c"'hello'", None, None).unwrap();
+            assert!(!is_field_descriptor(&obj).unwrap());
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // is_scalar_annotation
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn is_scalar_annotation_basic_types() {
+        Python::initialize();
+        Python::attach(|py| {
+            let builtins = py.import("builtins").unwrap();
+            for type_name in ["str", "int", "float", "bool", "bytes"] {
+                let ann = builtins.getattr(type_name).unwrap();
+                assert!(
+                    is_scalar_annotation(py, &ann).unwrap(),
+                    "{type_name} should be scalar",
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn is_scalar_annotation_empty_is_scalar() {
+        // inspect._empty annotation is considered scalar.
+        Python::initialize();
+        Python::attach(|py| {
+            let inspect = py.import("inspect").unwrap();
+            let empty = inspect.getattr("_empty").unwrap();
+            assert!(is_scalar_annotation(py, &empty).unwrap());
+        });
+    }
+
+    #[test]
+    fn is_scalar_annotation_tuple_of_int_is_scalar() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "tuple_ann",
+                "ann = tuple[int, str]\n",
+            ).unwrap();
+            let ann = module.getattr("ann").unwrap();
+            assert!(is_scalar_annotation(py, &ann).unwrap());
+        });
+    }
+
+    #[test]
+    fn is_scalar_annotation_dict_is_not_scalar() {
+        // dict[str, int] has get_origin != None, but origin is not a sequence type.
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "dict_ann",
+                "ann = dict[str, int]\n",
+            ).unwrap();
+            let ann = module.getattr("ann").unwrap();
+            assert!(!is_scalar_annotation(py, &ann).unwrap());
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // field_alias
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn field_alias_default_is_name() {
+        Python::initialize();
+        Python::attach(|py| {
+            let alias = field_alias(py, "my_param", "query", None).unwrap();
+            assert_eq!(alias, "my_param");
+        });
+    }
+
+    #[test]
+    fn field_alias_header_converts_underscores() {
+        Python::initialize();
+        Python::attach(|py| {
+            // With no descriptor but header source, default still returns name as-is.
+            // (convert_underscores only applies when descriptor is present.)
+            let alias = field_alias(py, "x_custom_header", "header", None).unwrap();
+            assert_eq!(alias, "x_custom_header");
+        });
+    }
+
+    #[test]
+    fn field_alias_header_with_descriptor_converts_underscores() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "header_desc",
+                "class Desc:\n    alias = None\n    convert_underscores = True\n    in_ = 'header'\n",
+            ).unwrap();
+            let desc = module.getattr("Desc").unwrap().call0().unwrap().unbind();
+            let alias = field_alias(py, "x_custom_header", "header", Some(&desc)).unwrap();
+            assert_eq!(alias, "x-custom-header");
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // build_field
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn build_field_creates_dict_with_all_keys() {
+        Python::initialize();
+        Python::attach(|py| {
+            let builtins = py.import("builtins").unwrap();
+            let int_type = builtins.getattr("int").unwrap().unbind();
+            let field = build_field(py, "item_id", "item_id", "path", &int_type, None, true)
+                .unwrap();
+            let dict = field.bind(py).cast::<pyo3::types::PyDict>().unwrap();
+            assert_eq!(dict.get_item("name").unwrap().unwrap().extract::<String>().unwrap(), "item_id");
+            assert_eq!(dict.get_item("alias").unwrap().unwrap().extract::<String>().unwrap(), "item_id");
+            assert_eq!(dict.get_item("source").unwrap().unwrap().extract::<String>().unwrap(), "path");
+            assert!(dict.get_item("required").unwrap().unwrap().extract::<bool>().unwrap());
+            assert!(dict.get_item("default").unwrap().unwrap().is_none());
+        });
+    }
+
+    #[test]
+    fn build_field_with_default_value() {
+        Python::initialize();
+        Python::attach(|py| {
+            let builtins = py.import("builtins").unwrap();
+            let str_type = builtins.getattr("str").unwrap().unbind();
+            let default_val = PyString::new(py, "hello").into_any().unbind();
+            let field = build_field(py, "q", "q", "query", &str_type, Some(&default_val), false)
+                .unwrap();
+            let dict = field.bind(py).cast::<pyo3::types::PyDict>().unwrap();
+            assert!(!dict.get_item("required").unwrap().unwrap().extract::<bool>().unwrap());
+            assert_eq!(
+                dict.get_item("default").unwrap().unwrap().extract::<String>().unwrap(),
+                "hello"
+            );
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // append_field
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn append_field_routes_to_correct_vec() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut d = Dependant::new(None, None, None, None, true);
+
+            let sources = ["path", "query", "header", "cookie", "body"];
+            for source in sources {
+                let obj = py.eval(c"42", None, None).unwrap().unbind();
+                append_field(&mut d, source, obj);
+            }
+
+            assert_eq!(d.path_params.len(), 1);
+            assert_eq!(d.query_params.len(), 1);
+            assert_eq!(d.header_params.len(), 1);
+            assert_eq!(d.cookie_params.len(), 1);
+            assert_eq!(d.body_params.len(), 1);
+        });
+    }
+
+    #[test]
+    fn append_field_unknown_source_falls_to_body() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut d = Dependant::new(None, None, None, None, true);
+            let obj = py.eval(c"99", None, None).unwrap().unbind();
+            append_field(&mut d, "unknown", obj);
+            assert_eq!(d.body_params.len(), 1);
+            assert!(d.path_params.is_empty());
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // get_typed_signature
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn get_typed_signature_basic_function() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "sig_test",
+                "def greet(name: str, count: int = 1):\n    pass\n",
+            ).unwrap();
+            let func = module.getattr("greet").unwrap().unbind();
+            let sig = get_typed_signature(py, func).unwrap();
+            let params: Vec<String> = sig
+                .bind(py)
+                .getattr("parameters").unwrap()
+                .call_method0("keys").unwrap()
+                .try_iter().unwrap()
+                .map(|p| p.unwrap().extract::<String>().unwrap())
+                .collect();
+            assert_eq!(params, vec!["name", "count"]);
+        });
+    }
+
+    #[test]
+    fn get_typed_signature_resolves_string_annotations() {
+        Python::initialize();
+        Python::attach(|py| {
+            let module = module_from_code(
+                py, "forward_sig",
+                "class Foo:\n    pass\n\ndef bar(x: 'Foo') -> None:\n    pass\n",
+            ).unwrap();
+            let func = module.getattr("bar").unwrap().unbind();
+            let sig = get_typed_signature(py, func).unwrap();
+            let params = sig.bind(py).getattr("parameters").unwrap();
+            let x_param = params.get_item("x").unwrap();
+            let ann = x_param.getattr("annotation").unwrap();
+            // Should be the class Foo, not the string "Foo".
+            assert_eq!(
+                ann.getattr("__name__").unwrap().extract::<String>().unwrap(),
+                "Foo"
+            );
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // analyse_parameter
+    // -------------------------------------------------------------------
+
+    #[test]
+    fn analyse_parameter_plain_typed() {
+        Python::initialize();
+        Python::attach(|py| {
+            let builtins = py.import("builtins").unwrap();
+            let inspect = py.import("inspect").unwrap();
+            let int_type = builtins.getattr("int").unwrap();
+            let empty = inspect.getattr("_empty").unwrap();
+
+            let result = analyse_parameter(py, &int_type, &empty).unwrap();
+            assert!(result.depends.is_none());
+            assert!(result.descriptor.is_none());
+            assert!(result.required);
+            // Annotation should be `int`.
+            assert_eq!(
+                result.annotation.bind(py).getattr("__name__").unwrap().extract::<String>().unwrap(),
+                "int"
+            );
+        });
+    }
+
+    #[test]
+    fn analyse_parameter_with_default_value() {
+        Python::initialize();
+        Python::attach(|py| {
+            let builtins = py.import("builtins").unwrap();
+            let str_type = builtins.getattr("str").unwrap();
+            let default = PyString::new(py, "hello").into_any();
+
+            let result = analyse_parameter(py, &str_type, &default).unwrap();
+            assert!(!result.required);
+            assert!(result.default.is_some());
+            assert_eq!(
+                result.default.unwrap().extract::<String>(py).unwrap(),
+                "hello"
+            );
+        });
+    }
+
+    // -------------------------------------------------------------------
+    // get_dependant (retained from original — ignored)
+    // -------------------------------------------------------------------
 
     #[test]
     #[ignore = "requires the Python params facade wiring"]

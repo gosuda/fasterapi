@@ -128,4 +128,112 @@ mod tests {
             assert_eq!(bt.__repr__(), "BackgroundTasks(tasks=1)");
         });
     }
+
+    #[test]
+    fn test_repr_no_python() {
+        let bt = BackgroundTasks::new();
+        assert_eq!(bt.__repr__(), "BackgroundTasks(tasks=0)");
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_multiple_tasks_execute_in_order() {
+        Python::attach(|py| {
+            let results = py.eval(c"[]", None, None).unwrap();
+            let append = results.getattr("append").unwrap().unbind();
+
+            let mut bt = BackgroundTasks::new();
+            for i in 1..=3i64 {
+                let val: Py<PyAny> = i.into_pyobject(py).unwrap().into_any().unbind();
+                bt.add_task(append.clone_ref(py), vec![val], None);
+            }
+            bt.__call__(py).unwrap();
+
+            let result: Vec<i64> = results.extract().unwrap();
+            assert_eq!(result, vec![1, 2, 3]);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_call_with_kwargs() {
+        Python::attach(|py| {
+            py.run(c"results = []", None, None).unwrap();
+            let func = py.eval(
+                c"lambda **kw: results.append(kw['key'])",
+                None, None,
+            ).unwrap().unbind();
+            let kwargs = PyDict::new(py);
+            kwargs.set_item("key", "value").unwrap();
+
+            let mut bt = BackgroundTasks::new();
+            bt.add_task(func, vec![], Some(kwargs.unbind()));
+            bt.__call__(py).unwrap();
+
+            let results: Vec<String> = py.eval(c"results", None, None)
+                .unwrap().extract().unwrap();
+            assert_eq!(results, vec!["value"]);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_add_task_increments_count() {
+        Python::attach(|py| {
+            let mut bt = BackgroundTasks::new();
+            for _ in 0..3 {
+                let func = py.eval(c"lambda: None", None, None).unwrap().unbind();
+                bt.add_task(func, vec![], None);
+            }
+            assert_eq!(bt.tasks.len(), 3);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_call_on_empty_is_noop() {
+        Python::attach(|py| {
+            let mut bt = BackgroundTasks::new();
+            bt.__call__(py).unwrap();
+            assert!(bt.tasks.is_empty());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_call_drains_all_tasks() {
+        Python::attach(|py| {
+            let mut bt = BackgroundTasks::new();
+            for _ in 0..5 {
+                let func = py.eval(c"lambda: None", None, None).unwrap().unbind();
+                bt.add_task(func, vec![], None);
+            }
+            assert_eq!(bt.tasks.len(), 5);
+            bt.__call__(py).unwrap();
+            assert!(bt.tasks.is_empty());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_async_task_execution() {
+        Python::attach(|py| {
+            py.run(c"
+import asyncio
+async_results = []
+async def afn():
+    async_results.append('done')
+", None, None).unwrap();
+            let func = py.eval(c"afn", None, None).unwrap().unbind();
+
+            let mut bt = BackgroundTasks::new();
+            bt.add_task(func, vec![], None);
+            bt.__call__(py).unwrap();
+            assert!(bt.tasks.is_empty());
+
+            let results: Vec<String> = py.eval(c"async_results", None, None)
+                .unwrap().extract().unwrap();
+            assert_eq!(results, vec!["done"]);
+        });
+    }
 }

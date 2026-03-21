@@ -339,3 +339,108 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     parent.add_submodule(&m)?;
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_header_finds_case_insensitive() {
+        let headers: Vec<HeaderPair> = vec![
+            (b"Content-Type".to_vec(), b"text/html".to_vec()),
+        ];
+        assert_eq!(get_header(&headers, "content-type").as_deref(), Some("text/html"));
+        assert_eq!(get_header(&headers, "Content-Type").as_deref(), Some("text/html"));
+        assert_eq!(get_header(&headers, "CONTENT-TYPE").as_deref(), Some("text/html"));
+    }
+
+    #[test]
+    fn get_header_returns_none_when_missing() {
+        let headers: Vec<HeaderPair> = vec![];
+        assert!(get_header(&headers, "x-missing").is_none());
+    }
+
+    #[test]
+    fn has_header_case_insensitive() {
+        let headers: Vec<HeaderPair> = vec![
+            (b"Accept-Encoding".to_vec(), b"gzip".to_vec()),
+        ];
+        assert!(has_header(&headers, "accept-encoding"));
+        assert!(has_header(&headers, "Accept-Encoding"));
+        assert!(!has_header(&headers, "x-other"));
+    }
+
+    #[test]
+    fn upsert_header_replaces_existing() {
+        let mut headers: Vec<HeaderPair> = vec![
+            (b"content-type".to_vec(), b"text/html".to_vec()),
+        ];
+        upsert_header(&mut headers, "content-type", "application/json");
+        assert_eq!(headers.len(), 1);
+        assert_eq!(get_header(&headers, "content-type").as_deref(), Some("application/json"));
+    }
+
+    #[test]
+    fn upsert_header_adds_when_missing() {
+        let mut headers: Vec<HeaderPair> = vec![];
+        upsert_header(&mut headers, "x-new", "value");
+        assert_eq!(headers.len(), 1);
+        assert_eq!(get_header(&headers, "x-new").as_deref(), Some("value"));
+    }
+
+    #[test]
+    fn remove_header_removes_case_insensitive() {
+        let mut headers: Vec<HeaderPair> = vec![
+            (b"X-Token".to_vec(), b"abc".to_vec()),
+            (b"Content-Type".to_vec(), b"text/html".to_vec()),
+        ];
+        remove_header(&mut headers, "x-token");
+        assert_eq!(headers.len(), 1);
+        assert!(!has_header(&headers, "x-token"));
+    }
+
+    #[test]
+    fn remove_header_noop_when_absent() {
+        let mut headers: Vec<HeaderPair> = vec![
+            (b"Content-Type".to_vec(), b"text/html".to_vec()),
+        ];
+        remove_header(&mut headers, "x-missing");
+        assert_eq!(headers.len(), 1);
+    }
+
+    #[test]
+    fn add_vary_header_creates_when_absent() {
+        let mut headers: Vec<HeaderPair> = vec![];
+        add_vary_header(&mut headers, "Origin");
+        assert_eq!(get_header(&headers, "vary").as_deref(), Some("Origin"));
+    }
+
+    #[test]
+    fn add_vary_header_appends_to_existing() {
+        let mut headers: Vec<HeaderPair> = vec![
+            (b"vary".to_vec(), b"Accept-Encoding".to_vec()),
+        ];
+        add_vary_header(&mut headers, "Origin");
+        assert_eq!(get_header(&headers, "vary").as_deref(), Some("Accept-Encoding, Origin"));
+    }
+
+    #[test]
+    fn add_vary_header_does_not_duplicate() {
+        let mut headers: Vec<HeaderPair> = vec![
+            (b"vary".to_vec(), b"Origin".to_vec()),
+        ];
+        add_vary_header(&mut headers, "Origin");
+        assert_eq!(get_header(&headers, "vary").as_deref(), Some("Origin"));
+    }
+
+    #[test]
+    fn add_vary_header_dedup_is_case_insensitive() {
+        let mut headers: Vec<HeaderPair> = vec![
+            (b"vary".to_vec(), b"origin".to_vec()),
+        ];
+        add_vary_header(&mut headers, "Origin");
+        // Should not duplicate because case-insensitive match
+        assert_eq!(get_header(&headers, "vary").as_deref(), Some("origin"));
+    }
+}

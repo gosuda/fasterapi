@@ -58,12 +58,89 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(all(test, feature = "testing"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(feature = "testing")]
     use super::*;
+    #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
+    // Construction tests use direct struct creation because ::new() calls openapi_model()
+    // which requires the full fastapi Python package (with pydantic_core C extension).
+
+    #[cfg(feature = "testing")]
+    fn dummy_model(py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let types = py.import("types")?;
+        Ok(types.getattr("SimpleNamespace")?.call0()?.unbind())
+    }
+
     #[test]
+    #[cfg(feature = "testing")]
+    fn openid_scheme_name_and_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let oid = OpenIdConnect {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OpenIdConnect"),
+                auto_error: true,
+            };
+            assert_eq!(oid.scheme_name, "OpenIdConnect");
+            assert!(oid.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn openid_custom_scheme_name() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let oid = OpenIdConnect {
+                model: dummy_model(py)?,
+                scheme_name: String::from("MyOIDC"),
+                auto_error: true,
+            };
+            assert_eq!(oid.scheme_name, "MyOIDC");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn openid_auto_error_false() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let oid = OpenIdConnect {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OpenIdConnect"),
+                auto_error: false,
+            };
+            assert!(!oid.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn openid_model_accessible() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let oid = OpenIdConnect {
+                model: dummy_model(py)?,
+                scheme_name: String::from("OpenIdConnect"),
+                auto_error: true,
+            };
+            let _model = oid.model.bind(py);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
     fn openid_optional_returns_none() {
         Python::initialize();

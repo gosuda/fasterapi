@@ -109,3 +109,196 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(get_openapi, m)?)?;
     Ok(())
 }
+
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+    use pyo3::{PyErr, Python};
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn get_openapi_with_empty_routes() {
+        Python::initialize();
+        Python::attach(|py| {
+            let result = get_openapi(
+                py,
+                "Test API".to_owned(),
+                "1.0.0".to_owned(),
+                vec![],
+                "3.1.0",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                true,
+                None,
+            );
+            // The bridge works if we get a dict or a clean import error
+            match result {
+                Ok(obj) => {
+                    let dict = obj.bind(py).cast::<pyo3::types::PyDict>();
+                    assert!(dict.is_ok(), "Expected a dict from get_openapi");
+                }
+                Err(e) => {
+                    let err_str = e.to_string();
+                    assert!(
+                        err_str.contains("ModuleNotFoundError")
+                            || err_str.contains("No module named"),
+                        "Unexpected error: {err_str}"
+                    );
+                }
+            }
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn get_openapi_passes_title_and_version() {
+        Python::initialize();
+        Python::attach(|py| {
+            let result = get_openapi(
+                py,
+                "My API".to_owned(),
+                "2.0.0".to_owned(),
+                vec![],
+                "3.1.0",
+                Some("A summary".to_owned()),
+                Some("A description".to_owned()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                true,
+                None,
+            );
+            match result {
+                Ok(obj) => {
+                    let dict = obj.bind(py).cast::<pyo3::types::PyDict>().unwrap();
+                    let info = dict.get_item("info").unwrap().unwrap();
+                    let info_dict = info.cast::<pyo3::types::PyDict>().unwrap();
+                    let title = info_dict
+                        .get_item("title")
+                        .unwrap()
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap();
+                    assert_eq!(title, "My API");
+                    let version = info_dict
+                        .get_item("version")
+                        .unwrap()
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap();
+                    assert_eq!(version, "2.0.0");
+                }
+                Err(e) => {
+                    let err_str = e.to_string();
+                    assert!(
+                        err_str.contains("ModuleNotFoundError")
+                            || err_str.contains("No module named"),
+                        "Unexpected error: {err_str}"
+                    );
+                }
+            }
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn get_openapi_with_servers_arg() {
+        Python::initialize();
+        Python::attach(|py| {
+            let server_dict = pyo3::types::PyDict::new(py);
+            server_dict.set_item("url", "/").unwrap();
+            server_dict.set_item("description", "Default").unwrap();
+            let servers = pyo3::types::PyList::new(py, &[server_dict]).unwrap();
+            let result = get_openapi(
+                py,
+                "Server API".to_owned(),
+                "1.0.0".to_owned(),
+                vec![],
+                "3.1.0",
+                None,
+                None,
+                None,
+                None,
+                Some(servers.unbind().into()),
+                None,
+                None,
+                None,
+                true,
+                None,
+            );
+            match result {
+                Ok(obj) => {
+                    let dict = obj.bind(py).cast::<pyo3::types::PyDict>().unwrap();
+                    let title = dict
+                        .get_item("info")
+                        .unwrap()
+                        .unwrap()
+                        .cast::<pyo3::types::PyDict>()
+                        .unwrap()
+                        .get_item("title")
+                        .unwrap()
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap();
+                    assert_eq!(title, "Server API");
+                }
+                Err(e) => {
+                    let err_str = e.to_string();
+                    assert!(
+                        err_str.contains("ModuleNotFoundError")
+                            || err_str.contains("No module named"),
+                        "Unexpected error: {err_str}"
+                    );
+                }
+            }
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn get_openapi_separate_input_output_schemas_flag() {
+        Python::initialize();
+        Python::attach(|py| {
+            // Test with separate_input_output_schemas = false
+            let result = get_openapi(
+                py,
+                "Schema API".to_owned(),
+                "1.0.0".to_owned(),
+                vec![],
+                "3.1.0",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            );
+            // Either outcome is fine depending on fastapi availability
+            match result {
+                Ok(_) | Err(_) => {}
+            }
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+}

@@ -157,6 +157,34 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+#[cfg(test)]
+mod pure_tests {
+    use super::*;
+
+    #[test]
+    fn plain_text_headers_contains_content_type() {
+        let headers = plain_text_headers(42);
+        let content_type = headers.iter().find(|(name, _)| name == b"content-type");
+        assert!(content_type.is_some());
+        assert_eq!(content_type.unwrap().1, b"text/plain; charset=utf-8");
+    }
+
+    #[test]
+    fn plain_text_headers_contains_correct_content_length() {
+        let headers = plain_text_headers(123);
+        let content_length = headers.iter().find(|(name, _)| name == b"content-length");
+        assert!(content_length.is_some());
+        assert_eq!(content_length.unwrap().1, b"123");
+    }
+
+    #[test]
+    fn plain_text_headers_zero_length() {
+        let headers = plain_text_headers(0);
+        let content_length = headers.iter().find(|(name, _)| name == b"content-length");
+        assert_eq!(content_length.unwrap().1, b"0");
+    }
+}
+
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;

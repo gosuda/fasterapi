@@ -585,3 +585,459 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FileResponse>()?;
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── Helper ──────────────────────────────────────────────────────────
+
+    fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn has_header(headers: &[(String, String)], name: &str) -> bool {
+        headers
+            .iter()
+            .any(|(n, _)| n.eq_ignore_ascii_case(name))
+    }
+
+    // ── ensure_default_headers: content-length logic ────────────────────
+
+    #[test]
+    fn test_default_headers_adds_content_length() {
+        let headers = ensure_default_headers(vec![], b"hello", 200, None);
+        assert_eq!(find_header(&headers, "content-length"), Some("5"));
+    }
+
+    #[test]
+    fn test_default_headers_empty_body_content_length_zero() {
+        let headers = ensure_default_headers(vec![], b"", 200, None);
+        assert_eq!(find_header(&headers, "content-length"), Some("0"));
+    }
+
+    #[test]
+    fn test_default_headers_no_content_length_for_204() {
+        let headers = ensure_default_headers(vec![], b"", 204, None);
+        assert!(!has_header(&headers, "content-length"));
+    }
+
+    #[test]
+    fn test_default_headers_no_content_length_for_304() {
+        let headers = ensure_default_headers(vec![], b"", 304, None);
+        assert!(!has_header(&headers, "content-length"));
+    }
+
+    #[test]
+    fn test_default_headers_no_content_length_for_1xx() {
+        let headers = ensure_default_headers(vec![], b"", 100, None);
+        assert!(!has_header(&headers, "content-length"));
+    }
+
+    #[test]
+    fn test_default_headers_no_content_length_for_199() {
+        let headers = ensure_default_headers(vec![], b"", 199, None);
+        assert!(!has_header(&headers, "content-length"));
+    }
+
+    #[test]
+    fn test_default_headers_preserves_existing_content_length() {
+        let input = vec![(String::from("content-length"), String::from("999"))];
+        let headers = ensure_default_headers(input, b"hello", 200, None);
+        assert_eq!(find_header(&headers, "content-length"), Some("999"));
+        // Should not have duplicated the header
+        let count = headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case("content-length"))
+            .count();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn test_default_headers_case_insensitive_content_length() {
+        let input = vec![(String::from("Content-Length"), String::from("10"))];
+        let headers = ensure_default_headers(input, b"hello", 200, None);
+        // Original preserved, no duplicate added
+        let count = headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case("content-length"))
+            .count();
+        assert_eq!(count, 1);
+        assert_eq!(find_header(&headers, "Content-Length"), Some("10"));
+    }
+
+    // ── ensure_default_headers: content-type logic ──────────────────────
+
+    #[test]
+    fn test_default_headers_adds_content_type() {
+        let headers = ensure_default_headers(vec![], b"", 200, Some("application/json"));
+        assert_eq!(find_header(&headers, "content-type"), Some("application/json"));
+    }
+
+    #[test]
+    fn test_default_headers_no_media_type_no_content_type() {
+        let headers = ensure_default_headers(vec![], b"", 200, None);
+        assert!(!has_header(&headers, "content-type"));
+    }
+
+    #[test]
+    fn test_default_headers_preserves_existing_content_type() {
+        let input = vec![(String::from("content-type"), String::from("text/xml"))];
+        let headers = ensure_default_headers(input, b"", 200, Some("application/json"));
+        assert_eq!(find_header(&headers, "content-type"), Some("text/xml"));
+    }
+
+    #[test]
+    fn test_default_headers_case_insensitive_content_type() {
+        let input = vec![(String::from("Content-Type"), String::from("text/xml"))];
+        let headers = ensure_default_headers(input, b"", 200, Some("application/json"));
+        let count = headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case("content-type"))
+            .count();
+        assert_eq!(count, 1);
+        assert_eq!(find_header(&headers, "Content-Type"), Some("text/xml"));
+    }
+
+    // ── ensure_default_headers: combined behavior ───────────────────────
+
+    #[test]
+    fn test_default_headers_adds_both() {
+        let headers = ensure_default_headers(vec![], b"hi", 200, Some("text/html"));
+        assert_eq!(find_header(&headers, "content-length"), Some("2"));
+        assert_eq!(find_header(&headers, "content-type"), Some("text/html"));
+    }
+
+    #[test]
+    fn test_default_headers_preserves_custom_headers() {
+        let input = vec![(String::from("x-custom"), String::from("foo"))];
+        let headers = ensure_default_headers(input, b"body", 200, Some("text/plain"));
+        assert_eq!(find_header(&headers, "x-custom"), Some("foo"));
+        assert_eq!(find_header(&headers, "content-length"), Some("4"));
+        assert_eq!(find_header(&headers, "content-type"), Some("text/plain"));
+    }
+
+    #[test]
+    fn test_default_headers_204_still_adds_content_type() {
+        // 204 skips content-length but NOT content-type
+        let headers = ensure_default_headers(vec![], b"", 204, Some("application/json"));
+        assert!(!has_header(&headers, "content-length"));
+        assert_eq!(find_header(&headers, "content-type"), Some("application/json"));
+    }
+
+    #[test]
+    fn test_default_headers_large_body_length() {
+        let body = vec![0u8; 100_000];
+        let headers = ensure_default_headers(vec![], &body, 200, None);
+        assert_eq!(find_header(&headers, "content-length"), Some("100000"));
+    }
+
+
+    #[test]
+    fn test_default_headers_status_101_no_content_length() {
+        let headers = ensure_default_headers(vec![], b"", 101, None);
+        assert!(!has_header(&headers, "content-length"));
+    }
+
+    #[test]
+    fn test_default_headers_status_200_empty_body_zero() {
+        let headers = ensure_default_headers(vec![], b"", 200, None);
+        assert_eq!(find_header(&headers, "content-length"), Some("0"));
+    }
+
+    #[test]
+    fn test_default_headers_status_301_adds_content_length() {
+        let headers = ensure_default_headers(vec![], b"moved", 301, None);
+        assert_eq!(find_header(&headers, "content-length"), Some("5"));
+    }
+
+    #[test]
+    fn test_default_headers_multiple_custom_preserved() {
+        let input = vec![
+            (String::from("x-a"), String::from("1")),
+            (String::from("x-b"), String::from("2")),
+            (String::from("x-c"), String::from("3")),
+        ];
+        let headers = ensure_default_headers(input, b"hi", 200, Some("text/plain"));
+        assert_eq!(find_header(&headers, "x-a"), Some("1"));
+        assert_eq!(find_header(&headers, "x-b"), Some("2"));
+        assert_eq!(find_header(&headers, "x-c"), Some("3"));
+        assert_eq!(find_header(&headers, "content-length"), Some("2"));
+        assert_eq!(find_header(&headers, "content-type"), Some("text/plain"));
+    }
+
+    #[test]
+    fn test_default_headers_status_304_no_content_length() {
+        let headers = ensure_default_headers(vec![], b"body", 304, None);
+        assert!(!has_header(&headers, "content-length"));
+    }
+
+    // ── Response construction (Python-backed) ───────────────────────────
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_default_status_code() {
+        Python::attach(|py| {
+            let resp = Response::new(py, None, 200, None, None, None)?;
+            assert_eq!(resp.status_code, 200);
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_custom_status_code() {
+        Python::attach(|py| {
+            let resp = Response::new(py, None, 404, None, None, None)?;
+            assert_eq!(resp.status_code, 404);
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_string_content() {
+        Python::attach(|py| {
+            let content = "hello".into_pyobject(py)?.into_any().unbind();
+            let resp = Response::new(py, Some(content), 200, None, None, None)?;
+            assert_eq!(resp.body, b"hello");
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_bytes_content() {
+        Python::attach(|py| {
+            let content = PyBytes::new(py, b"binary").into_any().unbind();
+            let resp = Response::new(py, Some(content), 200, None, None, None)?;
+            assert_eq!(resp.body, b"binary");
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_none_content_empty_body() {
+        Python::attach(|py| {
+            let resp = Response::new(py, None, 200, None, None, None)?;
+            assert!(resp.body.is_empty());
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_with_media_type() {
+        Python::attach(|py| {
+            let resp = Response::new(
+                py,
+                None,
+                200,
+                None,
+                Some(String::from("text/plain")),
+                None,
+            )?;
+            assert_eq!(resp.media_type.as_deref(), Some("text/plain"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_with_custom_headers() {
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("x-custom", "value")?;
+            let resp = Response::new(
+                py,
+                None,
+                200,
+                Some(dict.into_any().unbind()),
+                None,
+                None,
+            )?;
+            assert!(resp.headers.iter().any(|(k, v)| k == "x-custom" && v == "value"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_content_length_in_headers() {
+        Python::attach(|py| {
+            let content = "hello".into_pyobject(py)?.into_any().unbind();
+            let resp = Response::new(py, Some(content), 200, None, None, None)?;
+            let cl = resp
+                .headers
+                .iter()
+                .find(|(k, _)| k == "content-length")
+                .map(|(_, v)| v.as_str());
+            assert_eq!(cl, Some("5"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_response_repr() {
+        Python::attach(|py| {
+            let resp = Response::new(py, None, 200, None, None, None)?;
+            assert_eq!(resp.__repr__(), "Response(status_code=200)");
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_json_response_default_media_type() {
+        Python::attach(|py| {
+            let content = PyDict::new(py);
+            content.set_item("key", "value")?;
+            let (_json_resp, base) =
+                JSONResponse::new(py, content.into_any().unbind(), 200, None, None, None)?;
+            assert_eq!(base.media_type.as_deref(), Some("application/json"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_json_response_custom_media_type() {
+        Python::attach(|py| {
+            let content = PyDict::new(py);
+            let (_json_resp, base) = JSONResponse::new(
+                py,
+                content.into_any().unbind(),
+                200,
+                None,
+                Some(String::from("application/vnd.api+json")),
+                None,
+            )?;
+            assert_eq!(base.media_type.as_deref(), Some("application/vnd.api+json"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_json_response_serializes_content() {
+        Python::attach(|py| {
+            let content = PyDict::new(py);
+            content.set_item("msg", "hello")?;
+            let (_json_resp, base) =
+                JSONResponse::new(py, content.into_any().unbind(), 200, None, None, None)?;
+            // Body should be compact JSON: {"msg":"hello"}
+            let body_str = String::from_utf8_lossy(&base.body);
+            assert!(body_str.contains("\"msg\""));
+            assert!(body_str.contains("\"hello\""));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_html_response_media_type() {
+        Python::attach(|py| {
+            let (_html, base) = HTMLResponse::new(py, None, 200, None, None)?;
+            assert_eq!(base.media_type.as_deref(), Some("text/html; charset=utf-8"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_plain_text_response_media_type() {
+        Python::attach(|py| {
+            let (_plain, base) = PlainTextResponse::new(py, None, 200, None, None)?;
+            assert_eq!(
+                base.media_type.as_deref(),
+                Some("text/plain; charset=utf-8")
+            );
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_redirect_response_default_status_307() {
+        Python::attach(|py| {
+            let url = "/new".into_pyobject(py)?.into_any().unbind();
+            let (_redir, base) = RedirectResponse::new(py, url, 307, None, None)?;
+            assert_eq!(base.status_code, 307);
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_redirect_response_location_header() {
+        Python::attach(|py| {
+            let url = "/new-path".into_pyobject(py)?.into_any().unbind();
+            let (_redir, base) = RedirectResponse::new(py, url, 307, None, None)?;
+            let location = base
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                .map(|(_, v)| v.as_str());
+            assert_eq!(location, Some("/new-path"));
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_redirect_response_custom_status_301() {
+        Python::attach(|py| {
+            let url = "/moved".into_pyobject(py)?.into_any().unbind();
+            let (_redir, base) = RedirectResponse::new(py, url, 301, None, None)?;
+            assert_eq!(base.status_code, 301);
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_html_response_with_content() {
+        Python::attach(|py| {
+            let content = "<h1>Hello</h1>".into_pyobject(py)?.into_any().unbind();
+            let (_html, base) = HTMLResponse::new(py, Some(content), 200, None, None)?;
+            assert_eq!(base.body, b"<h1>Hello</h1>");
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn test_plain_text_response_with_content() {
+        Python::attach(|py| {
+            let content = "plain text".into_pyobject(py)?.into_any().unbind();
+            let (_plain, base) = PlainTextResponse::new(py, Some(content), 200, None, None)?;
+            assert_eq!(base.body, b"plain text");
+            Ok::<_, PyErr>(())
+        })
+        .unwrap();
+    }
+}

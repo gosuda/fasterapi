@@ -138,3 +138,61 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<GZipMiddleware>()?;
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::read::GzDecoder;
+    use std::io::Read;
+
+    #[test]
+    fn gzip_bytes_round_trips() {
+        let original = b"hello world, this is a test of gzip compression";
+        let compressed = gzip_bytes(original, 6).unwrap();
+        // Compressed output should differ from original
+        assert_ne!(&compressed[..], &original[..]);
+        // Decompress and verify round-trip
+        let mut decoder = GzDecoder::new(&compressed[..]);
+        let mut decompressed = Vec::new();
+        decoder.read_to_end(&mut decompressed).unwrap();
+        assert_eq!(decompressed, original);
+    }
+
+    #[test]
+    fn gzip_bytes_level_0_still_produces_valid_gzip() {
+        let original = b"data at minimum compression";
+        let compressed = gzip_bytes(original, 0).unwrap();
+        let mut decoder = GzDecoder::new(&compressed[..]);
+        let mut decompressed = Vec::new();
+        decoder.read_to_end(&mut decompressed).unwrap();
+        assert_eq!(decompressed, original);
+    }
+
+    #[test]
+    fn gzip_bytes_level_9_compresses_more_than_level_1() {
+        // Use a large enough body where compression ratio differs
+        let original: Vec<u8> = b"abcdefghij".iter().copied().cycle().take(5000).collect();
+        let compressed_low = gzip_bytes(&original, 1).unwrap();
+        let compressed_high = gzip_bytes(&original, 9).unwrap();
+        assert!(compressed_high.len() <= compressed_low.len());
+    }
+
+    #[test]
+    fn gzip_bytes_empty_input() {
+        let compressed = gzip_bytes(b"", 6).unwrap();
+        let mut decoder = GzDecoder::new(&compressed[..]);
+        let mut decompressed = Vec::new();
+        decoder.read_to_end(&mut decompressed).unwrap();
+        assert!(decompressed.is_empty());
+    }
+
+    #[test]
+    fn gzip_bytes_output_has_gzip_magic_number() {
+        let compressed = gzip_bytes(b"test", 6).unwrap();
+        // Gzip magic number is 0x1f 0x8b
+        assert!(compressed.len() >= 2);
+        assert_eq!(compressed[0], 0x1f);
+        assert_eq!(compressed[1], 0x8b);
+    }
+}

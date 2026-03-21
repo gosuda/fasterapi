@@ -520,4 +520,279 @@ mod tests {
             assert!(!p.include_in_schema);
         });
     }
+
+    // ------ Pure Rust tests (no Python needed) ------
+
+    #[test]
+    fn param_types_all_four_distinct() {
+        let variants = [ParamTypes::Query, ParamTypes::Header, ParamTypes::Path, ParamTypes::Cookie];
+        for (i, a) in variants.iter().enumerate() {
+            for (j, b) in variants.iter().enumerate() {
+                if i == j {
+                    assert_eq!(a, b);
+                } else {
+                    assert_ne!(a, b);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn param_types_clone() {
+        let original = ParamTypes::Path;
+        let cloned = original;
+        assert_eq!(original, cloned);
+    }
+
+    #[test]
+    fn param_types_debug_format() {
+        assert_eq!(format!("{:?}", ParamTypes::Query), "Query");
+        assert_eq!(format!("{:?}", ParamTypes::Header), "Header");
+        assert_eq!(format!("{:?}", ParamTypes::Path), "Path");
+        assert_eq!(format!("{:?}", ParamTypes::Cookie), "Cookie");
+    }
+
+    #[test]
+    fn param_types_hash_all_distinct() {
+        use std::collections::HashSet;
+        let mut set = HashSet::new();
+        set.insert(ParamTypes::Query);
+        set.insert(ParamTypes::Header);
+        set.insert(ParamTypes::Path);
+        set.insert(ParamTypes::Cookie);
+        assert_eq!(set.len(), 4);
+    }
+
+    // ------ Python-backed tests ------
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn query_sets_in() {
+        Python::attach(|py| {
+            let (_, parent) = Query::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, true, None,
+            );
+            assert_eq!(parent.in_, ParamTypes::Query);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_default_with_string_value() {
+        Python::attach(|py| {
+            let default: Py<PyAny> = "hello".into_pyobject(py).unwrap().unbind().into();
+            let p = Param::new(
+                py, Some(default), None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, true, None,
+            );
+            let val: String = p.default.extract(py).unwrap();
+            assert_eq!(val, "hello");
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_default_with_int_value() {
+        Python::attach(|py| {
+            let default: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
+            let p = Param::new(
+                py, Some(default), None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, true, None,
+            );
+            let val: i64 = p.default.extract(py).unwrap();
+            assert_eq!(val, 42);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_alias_title_description() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py,
+                None,
+                Some("q".to_owned()),
+                Some("Query Param".to_owned()),
+                Some("A query parameter".to_owned()),
+                None, None, None, None, None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(p.alias.as_deref(), Some("q"));
+            assert_eq!(p.title.as_deref(), Some("Query Param"));
+            assert_eq!(p.description.as_deref(), Some("A query parameter"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_all_numeric_constraints() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None,
+                Some(0.0),   // gt
+                Some(1.0),   // ge
+                Some(100.0), // lt
+                Some(99.0),  // le
+                Some(2),     // min_length
+                Some(50),    // max_length
+                Some(r"^[a-z]+$".to_owned()),
+                None, None, None, None, true, None,
+            );
+            assert_eq!(p.gt, Some(0.0));
+            assert_eq!(p.ge, Some(1.0));
+            assert_eq!(p.lt, Some(100.0));
+            assert_eq!(p.le, Some(99.0));
+            assert_eq!(p.min_length, Some(2));
+            assert_eq!(p.max_length, Some(50));
+            assert_eq!(p.pattern.as_deref(), Some(r"^[a-z]+$"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_include_in_schema_false() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, false, None,
+            );
+            assert!(!p.include_in_schema);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn header_convert_underscores_false() {
+        Python::attach(|py| {
+            let (h, parent) = Header::new(
+                py, None, None, false, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, true, None,
+            );
+            assert!(!h.convert_underscores);
+            assert_eq!(parent.in_, ParamTypes::Header);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn path_with_alias() {
+        Python::attach(|py| {
+            let (_, parent) = Path::new(
+                py, None, Some("item_id".to_owned()), None, None, None, None, None, None, None,
+                None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(parent.in_, ParamTypes::Path);
+            assert_eq!(parent.alias.as_deref(), Some("item_id"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn cookie_with_constraints() {
+        Python::attach(|py| {
+            let (_, parent) = Cookie::new(
+                py, None, None, None, None,
+                Some(0.0),   // gt
+                None,
+                Some(100.0), // lt
+                None, None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(parent.in_, ParamTypes::Cookie);
+            assert_eq!(parent.gt, Some(0.0));
+            assert_eq!(parent.lt, Some(100.0));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_repr_with_none_default() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, true, None,
+            );
+            let r = p.__repr__(py);
+            assert_eq!(r, "Param(None)");
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_repr_with_int_default() {
+        Python::attach(|py| {
+            let default: Py<PyAny> = 1_i64.into_pyobject(py).unwrap().unbind().into();
+            let p = Param::new(
+                py, Some(default), None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, true, None,
+            );
+            let r = p.__repr__(py);
+            assert_eq!(r, "Param(1)");
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_discriminator_field() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None, None, None, None, None, None, None, None,
+                Some("type".to_owned()),
+                None, None, None, true, None,
+            );
+            assert_eq!(p.discriminator.as_deref(), Some("type"));
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_none_optional_fields() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, true, None,
+            );
+            assert!(p.alias.is_none());
+            assert!(p.title.is_none());
+            assert!(p.description.is_none());
+            assert!(p.gt.is_none());
+            assert!(p.ge.is_none());
+            assert!(p.lt.is_none());
+            assert!(p.le.is_none());
+            assert!(p.min_length.is_none());
+            assert!(p.max_length.is_none());
+            assert!(p.pattern.is_none());
+            assert!(p.discriminator.is_none());
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_default_with_bool_value() {
+        Python::attach(|py| {
+            let default: Py<PyAny> = true.into_pyobject(py).unwrap().to_owned().into_any().unbind();
+            let p = Param::new(
+                py, Some(default), None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, true, None,
+            );
+            let val: bool = p.default.extract(py).unwrap();
+            assert!(val);
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn param_ge_le_constraints() {
+        Python::attach(|py| {
+            let p = Param::new(
+                py, None, None, None, None, None,
+                Some(5.0),  // ge
+                None,
+                Some(10.0), // le
+                None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(p.ge, Some(5.0));
+            assert_eq!(p.le, Some(10.0));
+        });
+    }
+
 }

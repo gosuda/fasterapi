@@ -12,7 +12,7 @@ categories = ["web-programming::http-server", "asynchronous"]
 
 [lib]
 name = "_fasterapi"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [features]
 default = []

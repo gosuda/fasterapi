@@ -116,4 +116,62 @@ mod tests {
         assert_eq!(config.limit_concurrency, None);
         assert_eq!(config.backlog, 2048);
     }
+
+    #[test]
+    fn custom_values_are_stored() {
+        let config = ServerConfig::new(
+            "0.0.0.0",
+            9090,
+            4,
+            "debug",
+            true,
+            Some("key.pem".to_owned()),
+            Some("cert.pem".to_owned()),
+            30,
+            Some(100),
+            4096,
+        );
+        assert_eq!(config.host, "0.0.0.0");
+        assert_eq!(config.port, 9090);
+        assert_eq!(config.workers, 4);
+        assert_eq!(config.log_level, "debug");
+        assert!(config.reload);
+        assert_eq!(config.ssl_keyfile.as_deref(), Some("key.pem"));
+        assert_eq!(config.ssl_certfile.as_deref(), Some("cert.pem"));
+        assert_eq!(config.timeout_keep_alive, 30);
+        assert_eq!(config.limit_concurrency, Some(100));
+        assert_eq!(config.backlog, 4096);
+    }
+
+    #[test]
+    fn ssl_defaults_to_none() {
+        let config = ServerConfig::default();
+        assert!(config.ssl_keyfile.is_none());
+        assert!(config.ssl_certfile.is_none());
+    }
+
+    #[test]
+    fn repr_contains_host_and_port() {
+        let config = ServerConfig::default();
+        let repr = config.__repr__();
+        assert!(repr.contains("127.0.0.1"));
+        assert!(repr.contains("8000"));
+        assert!(repr.starts_with("ServerConfig("));
+    }
+
+    #[test]
+    fn debug_impl_works() {
+        let config = ServerConfig::default();
+        let debug_str = format!("{:?}", config);
+        assert!(debug_str.contains("ServerConfig"));
+    }
+
+    #[test]
+    fn clone_produces_independent_copy() {
+        let config = ServerConfig::default();
+        let mut cloned = config.clone();
+        cloned.port = 9999;
+        assert_eq!(config.port, 8000);
+        assert_eq!(cloned.port, 9999);
+    }
 }

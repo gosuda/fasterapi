@@ -486,4 +486,269 @@ mod tests {
             assert!(!b.include_in_schema);
         });
     }
+
+    #[test]
+    fn body_media_type_custom() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "text/plain", None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(b.media_type, "text/plain");
+        });
+    }
+
+    #[test]
+    fn body_embed_true() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, true, "application/json", None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, true, None,
+            );
+            assert!(b.embed);
+        });
+    }
+
+    #[test]
+    fn body_default_with_int() {
+        Python::try_attach(|py| {
+            let default: Py<PyAny> = 99_i64.into_pyobject(py).unwrap().unbind().into();
+            let b = Body::new(
+                py, Some(default), false, "application/json", None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, true, None,
+            );
+            let val: i64 = b.default.extract(py).unwrap();
+            assert_eq!(val, 99);
+        });
+    }
+
+    #[test]
+    fn body_alias_and_title() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py,
+                None,
+                false,
+                "application/json",
+                Some("b_alias".to_owned()),
+                Some("Body Title".to_owned()),
+                Some("Body description".to_owned()),
+                None, None, None, None, None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(b.alias.as_deref(), Some("b_alias"));
+            assert_eq!(b.title.as_deref(), Some("Body Title"));
+            assert_eq!(b.description.as_deref(), Some("Body description"));
+        });
+    }
+
+    #[test]
+    fn body_all_numeric_constraints() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "application/json", None, None, None,
+                Some(1.0),   // gt
+                Some(2.0),   // ge
+                Some(100.0), // lt
+                Some(99.0),  // le
+                None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(b.gt, Some(1.0));
+            assert_eq!(b.ge, Some(2.0));
+            assert_eq!(b.lt, Some(100.0));
+            assert_eq!(b.le, Some(99.0));
+        });
+    }
+
+    #[test]
+    fn body_string_constraints() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "application/json", None, None, None, None, None, None, None,
+                Some(1),   // min_length
+                Some(100), // max_length
+                Some(r"^\d+$".to_owned()), // pattern
+                None, None, None, None, true, None,
+            );
+            assert_eq!(b.min_length, Some(1));
+            assert_eq!(b.max_length, Some(100));
+            assert_eq!(b.pattern.as_deref(), Some(r"^\d+$"));
+        });
+    }
+
+    #[test]
+    fn form_media_type_custom() {
+        Python::try_attach(|py| {
+            let (_, parent) = Form::new(
+                py, None, false, "multipart/mixed", None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(parent.media_type, "multipart/mixed");
+        });
+    }
+
+    #[test]
+    fn form_embed_true() {
+        Python::try_attach(|py| {
+            let (_, parent) = Form::new(
+                py, None, true, "application/x-www-form-urlencoded", None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, true, None,
+            );
+            assert!(parent.embed);
+        });
+    }
+
+    #[test]
+    fn form_with_constraints() {
+        Python::try_attach(|py| {
+            let (_, parent) = Form::new(
+                py,
+                None,
+                false,
+                "application/x-www-form-urlencoded",
+                Some("f_alias".to_owned()),
+                None,
+                None,
+                Some(5.0),  // gt
+                None,
+                None,
+                Some(50.0), // le
+                None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(parent.alias.as_deref(), Some("f_alias"));
+            assert_eq!(parent.gt, Some(5.0));
+            assert_eq!(parent.le, Some(50.0));
+        });
+    }
+
+    #[test]
+    fn form_discriminator() {
+        Python::try_attach(|py| {
+            let (_, parent) = Form::new(
+                py, None, false, "application/x-www-form-urlencoded", None, None, None, None,
+                None, None, None, None, None, None,
+                Some("kind".to_owned()), // discriminator
+                None, None, None, true, None,
+            );
+            assert_eq!(parent.discriminator.as_deref(), Some("kind"));
+        });
+    }
+
+    /// File delegates to Body::build with media_type="multipart/form-data".
+    /// We verify that chain works correctly by building the Body directly.
+    #[test]
+    fn file_default_media_type_via_body_build() {
+        Python::try_attach(|py| {
+            let b = Body::build(
+                py, None, false, "multipart/form-data", None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(b.media_type, "multipart/form-data");
+        });
+    }
+
+    #[test]
+    fn file_custom_media_type_via_body_build() {
+        Python::try_attach(|py| {
+            let b = Body::build(
+                py, None, false, "application/octet-stream", None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, true, None,
+            );
+            assert_eq!(b.media_type, "application/octet-stream");
+        });
+    }
+
+    #[test]
+    fn body_repr_none() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "application/json", None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, true, None,
+            );
+            let r = b.__repr__(py);
+            assert_eq!(r, "Body(None)");
+        });
+    }
+
+    #[test]
+    fn body_repr_with_int() {
+        Python::try_attach(|py| {
+            let default: Py<PyAny> = 1_i64.into_pyobject(py).unwrap().unbind().into();
+            let b = Body::new(
+                py, Some(default), false, "application/json", None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, true, None,
+            );
+            let r = b.__repr__(py);
+            assert_eq!(r, "Body(1)");
+        });
+    }
+
+    #[test]
+    fn body_include_in_schema_false() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "application/json", None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, false, None,
+            );
+            assert!(!b.include_in_schema);
+        });
+    }
+
+    #[test]
+    fn body_none_optional_fields() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "application/json", None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, true, None,
+            );
+            assert!(b.alias.is_none());
+            assert!(b.title.is_none());
+            assert!(b.description.is_none());
+            assert!(b.gt.is_none());
+            assert!(b.ge.is_none());
+            assert!(b.lt.is_none());
+            assert!(b.le.is_none());
+            assert!(b.min_length.is_none());
+            assert!(b.max_length.is_none());
+            assert!(b.pattern.is_none());
+            assert!(b.discriminator.is_none());
+        });
+    }
+
+    #[test]
+    fn body_discriminator_field() {
+        Python::try_attach(|py| {
+            let b = Body::new(
+                py, None, false, "application/json", None, None, None, None, None, None, None,
+                None, None, None,
+                Some("kind".to_owned()), // discriminator
+                None, None, None, true, None,
+            );
+            assert_eq!(b.discriminator.as_deref(), Some("kind"));
+        });
+    }
+
+    #[test]
+    fn form_include_in_schema_false() {
+        Python::try_attach(|py| {
+            let (_, parent) = Form::new(
+                py, None, false, "application/x-www-form-urlencoded", None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, false, None,
+            );
+            assert!(!parent.include_in_schema);
+        });
+    }
+
+    #[test]
+    fn body_default_with_string() {
+        Python::try_attach(|py| {
+            let default: Py<PyAny> = "hello".into_pyobject(py).unwrap().unbind().into();
+            let b = Body::new(
+                py, Some(default), false, "application/json", None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, true, None,
+            );
+            let val: String = b.default.extract(py).unwrap();
+            assert_eq!(val, "hello");
+        });
+    }
+
 }

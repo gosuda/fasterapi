@@ -602,3 +602,532 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Request>()?;
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── decode_latin1 ─────────────────────────────────────────────────────
+
+    #[test]
+    fn test_decode_latin1_ascii() {
+        assert_eq!(decode_latin1(b"hello"), "hello");
+    }
+
+    #[test]
+    fn test_decode_latin1_empty() {
+        assert_eq!(decode_latin1(b""), "");
+    }
+
+    #[test]
+    fn test_decode_latin1_high_bytes() {
+        // 0xe9 is Latin-1 for é
+        assert_eq!(decode_latin1(&[0xe9]), "\u{00e9}");
+    }
+
+    #[test]
+    fn test_decode_latin1_mixed() {
+        assert_eq!(decode_latin1(b"caf\xe9"), "caf\u{00e9}");
+    }
+
+    #[test]
+    fn test_decode_latin1_all_ascii_printable() {
+        let bytes: Vec<u8> = (0x20..=0x7e).collect();
+        let result = decode_latin1(&bytes);
+        assert_eq!(result.len(), bytes.len());
+        for (i, ch) in result.chars().enumerate() {
+            assert_eq!(ch as u32, u32::from(bytes[i]));
+        }
+    }
+
+    // ── normalize_header_key ───────────────────────────────────────────────
+
+    #[test]
+    fn test_normalize_header_key_lowercase() {
+        assert_eq!(normalize_header_key("content-type"), b"content-type");
+    }
+
+    #[test]
+    fn test_normalize_header_key_mixed_case() {
+        assert_eq!(normalize_header_key("Content-Type"), b"content-type");
+    }
+
+    #[test]
+    fn test_normalize_header_key_uppercase() {
+        assert_eq!(normalize_header_key("HOST"), b"host");
+    }
+
+    // ── decode_query_component ─────────────────────────────────────────────
+
+    #[test]
+    fn test_decode_query_component_plain() {
+        assert_eq!(decode_query_component(b"hello"), "hello");
+    }
+
+    #[test]
+    fn test_decode_query_component_plus_to_space() {
+        assert_eq!(decode_query_component(b"hello+world"), "hello world");
+    }
+
+    #[test]
+    fn test_decode_query_component_percent_encoded_space() {
+        assert_eq!(decode_query_component(b"hello%20world"), "hello world");
+    }
+
+    #[test]
+    fn test_decode_query_component_empty() {
+        assert_eq!(decode_query_component(b""), "");
+    }
+
+    #[test]
+    fn test_decode_query_component_special_chars() {
+        assert_eq!(decode_query_component(b"%26%3D"), "&=");
+    }
+
+    #[test]
+    fn test_decode_query_component_utf8() {
+        // %C3%A9 is UTF-8 encoding of é
+        assert_eq!(decode_query_component(b"%C3%A9"), "\u{00e9}");
+    }
+
+    #[test]
+    fn test_decode_query_component_mixed_plus_and_percent() {
+        assert_eq!(decode_query_component(b"a+b%20c"), "a b c");
+    }
+
+    // ── parse_cookies ──────────────────────────────────────────────────────
+
+    #[test]
+    fn test_parse_cookies_single() {
+        let result = parse_cookies("name=value");
+        assert_eq!(result, vec![(String::from("name"), String::from("value"))]);
+    }
+
+    #[test]
+    fn test_parse_cookies_multiple() {
+        let result = parse_cookies("a=1; b=2");
+        assert_eq!(
+            result,
+            vec![
+                (String::from("a"), String::from("1")),
+                (String::from("b"), String::from("2")),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_parse_cookies_quoted_value() {
+        // Quotes around value are stripped by trim_matches('"')
+        let result = parse_cookies("a=\"quoted\"");
+        assert_eq!(result, vec![(String::from("a"), String::from("quoted"))]);
+    }
+
+    #[test]
+    fn test_parse_cookies_empty() {
+        let result = parse_cookies("");
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn test_parse_cookies_whitespace() {
+        let result = parse_cookies(" a = 1 ; b = 2 ");
+        assert_eq!(
+            result,
+            vec![
+                (String::from("a"), String::from("1")),
+                (String::from("b"), String::from("2")),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_parse_cookies_no_equals() {
+        // When there's no '=', split_once returns None => key="", value=chunk
+        let result = parse_cookies("name");
+        assert_eq!(result, vec![(String::from(""), String::from("name"))]);
+    }
+
+    #[test]
+    fn test_parse_cookies_empty_value() {
+        let result = parse_cookies("a=");
+        assert_eq!(result, vec![(String::from("a"), String::from(""))]);
+    }
+
+    #[test]
+    fn test_parse_cookies_empty_segments() {
+        // "; ; " splits into ["", " ", " "] which all trim to empty
+        let result = parse_cookies("; ; ");
+        assert!(result.is_empty());
+    }
+
+    // ── QueryParams ───────────────────────────────────────────────────────
+
+    #[test]
+    fn test_query_params_simple() {
+        let qp = QueryParams::from_bytes(b"key=value");
+        assert_eq!(qp.first_value("key"), Some(String::from("value")));
+    }
+
+    #[test]
+    fn test_query_params_multiple() {
+        let qp = QueryParams::from_bytes(b"a=1&b=2");
+        assert_eq!(qp.first_value("a"), Some(String::from("1")));
+        assert_eq!(qp.first_value("b"), Some(String::from("2")));
+    }
+
+    #[test]
+    fn test_query_params_empty() {
+        let qp = QueryParams::from_bytes(b"");
+        assert!(qp.params.is_empty());
+        assert_eq!(qp.first_value("any"), None);
+    }
+
+    #[test]
+    fn test_query_params_no_value() {
+        let qp = QueryParams::from_bytes(b"key");
+        assert_eq!(qp.first_value("key"), Some(String::from("")));
+    }
+
+    #[test]
+    fn test_query_params_duplicate_keys() {
+        let qp = QueryParams::from_bytes(b"k=1&k=2");
+        // first_value returns the first occurrence
+        assert_eq!(qp.first_value("k"), Some(String::from("1")));
+    }
+
+    #[test]
+    fn test_query_params_percent_encoded() {
+        let qp = QueryParams::from_bytes(b"name=hello%20world");
+        assert_eq!(qp.first_value("name"), Some(String::from("hello world")));
+    }
+
+    #[test]
+    fn test_query_params_plus_as_space() {
+        let qp = QueryParams::from_bytes(b"q=hello+world");
+        assert_eq!(qp.first_value("q"), Some(String::from("hello world")));
+    }
+
+    #[test]
+    fn test_query_params_empty_segments_skipped() {
+        let qp = QueryParams::from_bytes(b"a=1&&b=2");
+        assert_eq!(qp.first_value("a"), Some(String::from("1")));
+        assert_eq!(qp.first_value("b"), Some(String::from("2")));
+        assert_eq!(qp.params.len(), 2);
+    }
+
+    #[test]
+    fn test_query_params_getlist() {
+        let qp = QueryParams::from_bytes(b"k=1&k=2&k=3");
+        assert_eq!(qp.getlist("k"), vec!["1", "2", "3"]);
+    }
+
+    #[test]
+    fn test_query_params_getlist_missing() {
+        let qp = QueryParams::from_bytes(b"a=1");
+        let empty: Vec<String> = vec![];
+        assert_eq!(qp.getlist("b"), empty);
+    }
+
+    #[test]
+    fn test_query_params_multi_items() {
+        let qp = QueryParams::from_bytes(b"a=1&b=2");
+        assert_eq!(
+            qp.multi_items(),
+            vec![
+                (String::from("a"), String::from("1")),
+                (String::from("b"), String::from("2")),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_query_params_contains() {
+        let qp = QueryParams::from_bytes(b"a=1");
+        assert!(qp.__contains__("a"));
+        assert!(!qp.__contains__("b"));
+    }
+
+    #[test]
+    fn test_query_params_str() {
+        let qp = QueryParams::from_bytes(b"a=1&b=2");
+        assert_eq!(qp.__str__(), "a=1&b=2");
+    }
+
+    #[test]
+    fn test_query_params_len() {
+        let qp = QueryParams::from_bytes(b"a=1&b=2");
+        assert_eq!(qp.__len__(), 2);
+    }
+
+    #[test]
+    fn test_query_params_repr() {
+        let qp = QueryParams::from_bytes(b"q=test");
+        assert_eq!(qp.__repr__(), "QueryParams('q=test')");
+    }
+
+    #[test]
+    fn test_query_params_getitem_found() {
+        let qp = QueryParams::from_bytes(b"key=value");
+        assert_eq!(qp.__getitem__("key").unwrap(), "value");
+    }
+
+    #[test]
+    fn test_query_params_getitem_missing() {
+        let qp = QueryParams::from_bytes(b"key=value");
+        assert!(qp.__getitem__("missing").is_err());
+    }
+
+    #[test]
+    fn test_query_params_empty_value() {
+        let qp = QueryParams::from_bytes(b"key=");
+        assert_eq!(qp.first_value("key"), Some(String::from("")));
+    }
+
+    // ── Headers ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn test_headers_values_for_single() {
+        let h = Headers {
+            raw: vec![(b"content-type".to_vec(), b"text/html".to_vec())],
+        };
+        assert_eq!(h.values_for("content-type"), vec!["text/html"]);
+    }
+
+    #[test]
+    fn test_headers_values_for_case_insensitive_lookup() {
+        // Raw names are lowercase (ASGI convention); search key is normalized
+        let h = Headers {
+            raw: vec![(b"content-type".to_vec(), b"text/html".to_vec())],
+        };
+        // Lookup with mixed case still matches because search key is lowered
+        assert_eq!(h.values_for("Content-Type"), vec!["text/html"]);
+        assert_eq!(h.values_for("CONTENT-TYPE"), vec!["text/html"]);
+    }
+
+    #[test]
+    fn test_headers_values_for_multiple() {
+        let h = Headers {
+            raw: vec![
+                (b"set-cookie".to_vec(), b"a=1".to_vec()),
+                (b"set-cookie".to_vec(), b"b=2".to_vec()),
+            ],
+        };
+        assert_eq!(h.values_for("set-cookie"), vec!["a=1", "b=2"]);
+    }
+
+    #[test]
+    fn test_headers_values_for_no_match() {
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        let empty: Vec<String> = vec![];
+        assert_eq!(h.values_for("content-type"), empty);
+    }
+
+    #[test]
+    fn test_headers_contains() {
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        assert!(h.__contains__("host"));
+        assert!(h.__contains__("HOST")); // search key is normalized to lowercase
+        assert!(!h.__contains__("other"));
+    }
+
+    #[test]
+    fn test_headers_len() {
+        let h = Headers {
+            raw: vec![
+                (b"a".to_vec(), b"1".to_vec()),
+                (b"b".to_vec(), b"2".to_vec()),
+                (b"c".to_vec(), b"3".to_vec()),
+            ],
+        };
+        assert_eq!(h.__len__(), 3);
+    }
+
+    #[test]
+    fn test_headers_items() {
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        assert_eq!(
+            h.items(),
+            vec![(String::from("host"), String::from("example.com"))]
+        );
+    }
+
+    #[test]
+    fn test_headers_keys_values() {
+        let h = Headers {
+            raw: vec![
+                (b"a".to_vec(), b"1".to_vec()),
+                (b"b".to_vec(), b"2".to_vec()),
+            ],
+        };
+        assert_eq!(h.keys(), vec!["a", "b"]);
+        assert_eq!(h.values(), vec!["1", "2"]);
+    }
+
+    #[test]
+    fn test_headers_getitem_found() {
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        assert_eq!(h.__getitem__("host").unwrap(), "example.com");
+    }
+
+    #[test]
+    fn test_headers_getitem_case_insensitive() {
+        // Raw name is lowercase; lookup with mixed case works
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        assert_eq!(h.__getitem__("Host").unwrap(), "example.com");
+        assert_eq!(h.__getitem__("HOST").unwrap(), "example.com");
+    }
+
+    #[test]
+    fn test_headers_getitem_missing() {
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        assert!(h.__getitem__("missing").is_err());
+    }
+
+    #[test]
+    fn test_headers_getlist_alias() {
+        let h = Headers {
+            raw: vec![
+                (b"accept".to_vec(), b"text/html".to_vec()),
+                (b"accept".to_vec(), b"application/json".to_vec()),
+            ],
+        };
+        // getlist calls values_for
+        assert_eq!(h.getlist("accept"), vec!["text/html", "application/json"]);
+    }
+
+    #[test]
+    fn test_headers_empty() {
+        let h = Headers::default();
+        assert_eq!(h.__len__(), 0);
+        assert!(h.keys().is_empty());
+        assert!(h.values().is_empty());
+        assert!(h.items().is_empty());
+    }
+
+    #[test]
+    fn test_headers_repr() {
+        let h = Headers {
+            raw: vec![(b"host".to_vec(), b"example.com".to_vec())],
+        };
+        let repr = h.__repr__();
+        assert!(repr.starts_with("Headers("));
+        assert!(repr.contains("host"));
+        assert!(repr.contains("example.com"));
+    }
+
+    // ── Additional edge-case tests ────────────────────────────────────
+
+    #[test]
+    fn test_decode_latin1_full_high_range() {
+        // Every byte 0x80..=0xFF should produce the corresponding Unicode code point
+        for byte in 0x80u8..=0xFF {
+            let result = decode_latin1(&[byte]);
+            assert_eq!(result.chars().next().unwrap() as u32, u32::from(byte));
+        }
+    }
+
+    #[test]
+    fn test_decode_query_component_already_decoded() {
+        assert_eq!(decode_query_component(b"no encoding here"), "no encoding here");
+    }
+
+    #[test]
+    fn test_parse_cookies_value_with_equals() {
+        // split_once('=') should only split at the first '='
+        let result = parse_cookies("token=abc=def");
+        assert_eq!(result, vec![(String::from("token"), String::from("abc=def"))]);
+    }
+
+    #[test]
+    fn test_parse_cookies_duplicate_keys() {
+        let result = parse_cookies("a=1; a=2");
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0], (String::from("a"), String::from("1")));
+        assert_eq!(result[1], (String::from("a"), String::from("2")));
+    }
+
+    #[test]
+    fn test_parse_cookies_semicolon_no_space() {
+        let result = parse_cookies("a=1;b=2");
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].0, "a");
+        assert_eq!(result[1].0, "b");
+    }
+
+    #[test]
+    fn test_query_params_encoded_key() {
+        let qp = QueryParams::from_bytes(b"hello%20world=value");
+        assert_eq!(qp.first_value("hello world"), Some(String::from("value")));
+    }
+
+    #[test]
+    fn test_query_params_equals_in_value() {
+        let qp = QueryParams::from_bytes(b"key=a=b");
+        assert_eq!(qp.first_value("key"), Some(String::from("a=b")));
+    }
+
+    #[test]
+    fn test_query_params_many_params() {
+        let qp = QueryParams::from_bytes(b"a=1&b=2&c=3&d=4&e=5");
+        assert_eq!(qp.__len__(), 5);
+        assert_eq!(qp.first_value("c"), Some(String::from("3")));
+        assert_eq!(qp.first_value("e"), Some(String::from("5")));
+    }
+
+    #[test]
+    fn test_query_params_multi_items_preserves_order() {
+        let qp = QueryParams::from_bytes(b"z=3&a=1&m=2");
+        let items = qp.multi_items();
+        assert_eq!(items[0].0, "z");
+        assert_eq!(items[1].0, "a");
+        assert_eq!(items[2].0, "m");
+    }
+
+    #[test]
+    fn test_headers_duplicate_keys_getitem_returns_first() {
+        let h = Headers {
+            raw: vec![
+                (b"x-val".to_vec(), b"first".to_vec()),
+                (b"x-val".to_vec(), b"second".to_vec()),
+            ],
+        };
+        assert_eq!(h.__getitem__("x-val").unwrap(), "first");
+    }
+
+    #[test]
+    fn test_headers_empty_value() {
+        let h = Headers {
+            raw: vec![(b"x-empty".to_vec(), b"".to_vec())],
+        };
+        assert_eq!(h.values_for("x-empty"), vec![""]);
+    }
+
+    #[test]
+    fn test_headers_latin1_value_decoding() {
+        let h = Headers {
+            raw: vec![(b"x-val".to_vec(), vec![0xe9])],
+        };
+        assert_eq!(h.values_for("x-val"), vec!["\u{00e9}"]);
+    }
+
+    #[test]
+    fn test_query_params_keys_via_multi_items() {
+        let qp = QueryParams::from_bytes(b"x=1&y=2&z=3");
+        let keys: Vec<String> = qp.multi_items().into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys, vec!["x", "y", "z"]);
+    }
+
+}

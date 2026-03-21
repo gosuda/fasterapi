@@ -396,4 +396,80 @@ mod tests {
             .unwrap();
         assert!(is_upgrade_request(&request));
     }
+
+    #[test]
+    fn rejects_post_upgrade_request() {
+        let request = Request::builder()
+            .method(http::Method::POST)
+            .header(CONNECTION, "Upgrade")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(())
+            .unwrap();
+        assert!(!is_upgrade_request(&request));
+    }
+
+    #[test]
+    fn rejects_missing_websocket_key() {
+        let request = Request::builder()
+            .method(http::Method::GET)
+            .header(CONNECTION, "Upgrade")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .body(())
+            .unwrap();
+        assert!(!is_upgrade_request(&request));
+    }
+
+    #[test]
+    fn rejects_wrong_version() {
+        let request = Request::builder()
+            .method(http::Method::GET)
+            .header(CONNECTION, "Upgrade")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "8")
+            .header(SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(())
+            .unwrap();
+        assert!(!is_upgrade_request(&request));
+    }
+
+    #[test]
+    fn rejects_missing_upgrade_header() {
+        let request = Request::builder()
+            .method(http::Method::GET)
+            .header(CONNECTION, "Upgrade")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(())
+            .unwrap();
+        assert!(!is_upgrade_request(&request));
+    }
+
+    #[test]
+    fn rejects_missing_connection_upgrade() {
+        let request = Request::builder()
+            .method(http::Method::GET)
+            .header(CONNECTION, "keep-alive")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(())
+            .unwrap();
+        assert!(!is_upgrade_request(&request));
+    }
+
+    #[test]
+    fn upgrade_header_is_case_insensitive() {
+        let request = Request::builder()
+            .method(http::Method::GET)
+            .header(CONNECTION, "UPGRADE")
+            .header(UPGRADE, "WebSocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(())
+            .unwrap();
+        assert!(is_upgrade_request(&request));
+    }
 }

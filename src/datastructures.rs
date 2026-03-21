@@ -312,6 +312,49 @@ mod pure_tests {
         let url = URL::new("https://example.com".to_owned());
         assert_eq!(url.__repr__(), "URL('https://example.com')");
     }
+
+    #[test]
+    fn url_empty_repr() {
+        let url = URL::new(String::new());
+        assert_eq!(url.__repr__(), "URL('')");
+    }
+
+    #[test]
+    fn url_str_preserves_original() {
+        let url = URL::new("http://example.com/path?q=1#f".into());
+        assert_eq!(url.__str__(), "http://example.com/path?q=1#f");
+    }
+
+    #[test]
+    fn url_with_port_preserved() {
+        let url = URL::new("http://example.com:8080/path".to_owned());
+        assert_eq!(url.__str__(), "http://example.com:8080/path");
+    }
+
+    #[test]
+    fn url_with_query_and_fragment() {
+        let url = URL::new("https://example.com/p?a=1&b=2#sec".to_owned());
+        assert_eq!(url.__str__(), "https://example.com/p?a=1&b=2#sec");
+    }
+
+    #[test]
+    fn url_repr_with_special_chars() {
+        let url = URL::new("http://example.com/search?q=hello+world".to_owned());
+        assert_eq!(url.__repr__(), "URL('http://example.com/search?q=hello+world')");
+    }
+
+    #[test]
+    fn url_deeply_nested_path() {
+        let url = URL::new("https://example.com/a/b/c/d/e/f".to_owned());
+        assert_eq!(url.__str__(), "https://example.com/a/b/c/d/e/f");
+    }
+
+    #[test]
+    fn url_only_scheme_and_host() {
+        let url = URL::new("ftp://files.example.com".to_owned());
+        assert_eq!(url.__str__(), "ftp://files.example.com");
+    }
+
 }
 
 #[cfg(all(test, feature = "testing"))]
@@ -452,6 +495,175 @@ mod tests {
         Python::attach(|py| {
             let dp = DefaultPlaceholder::new(42i64.into_pyobject(py).unwrap().into_any().unbind());
             assert_eq!(dp.__repr__(py).unwrap(), "DefaultPlaceholder(value=42)");
+        });
+    }
+
+    // -- Additional URL tests --
+
+    #[test]
+    fn test_url_wss_is_secure() {
+        Python::attach(|py| {
+            let url = URL::new("wss://example.com".into());
+            assert!(url.is_secure(py).unwrap());
+        });
+    }
+
+    #[test]
+    fn test_url_http_no_port() {
+        Python::attach(|py| {
+            let url = URL::new("http://example.com/path".into());
+            assert_eq!(url.port(py).unwrap(), None);
+            assert_eq!(url.hostname(py).unwrap(), Some("example.com".into()));
+        });
+    }
+
+    #[test]
+    fn test_url_netloc() {
+        Python::attach(|py| {
+            let url = URL::new("http://user:pass@host:80/path".into());
+            assert_eq!(url.netloc(py).unwrap(), "user:pass@host:80");
+        });
+    }
+
+    #[test]
+    fn test_url_query_only() {
+        Python::attach(|py| {
+            let url = URL::new("http://example.com?key=val".into());
+            assert_eq!(url.query(py).unwrap(), "key=val");
+        });
+    }
+
+    #[test]
+    fn test_url_fragment_only() {
+        Python::attach(|py| {
+            let url = URL::new("http://example.com#section".into());
+            assert_eq!(url.fragment(py).unwrap(), "section");
+        });
+    }
+
+    // -- Additional State tests --
+
+    #[test]
+    fn test_state_equality() {
+        Python::attach(|py| {
+            let s1 = Py::new(py, State::new(py, None)).unwrap();
+            let s2 = Py::new(py, State::new(py, None)).unwrap();
+            {
+                let s1_ref = s1.borrow(py);
+                let val: Py<PyAny> = 1i64.into_pyobject(py).unwrap().into_any().unbind();
+                s1_ref.__setattr__(py, "x", val).unwrap();
+            }
+            {
+                let s2_ref = s2.borrow(py);
+                let val: Py<PyAny> = 1i64.into_pyobject(py).unwrap().into_any().unbind();
+                s2_ref.__setattr__(py, "x", val).unwrap();
+            }
+            let s1_ref = s1.borrow(py);
+            assert!(s1_ref.__eq__(py, s2.bind(py)).unwrap());
+        });
+    }
+
+    #[test]
+    fn test_state_with_initial_dict() {
+        Python::attach(|py| {
+            let d = PyDict::new(py);
+            d.set_item("x", 1).unwrap();
+            let state = State::new(py, Some(d.clone()));
+            let result: i64 = state.__getattr__(py, "x").unwrap().extract(py).unwrap();
+            assert_eq!(result, 1);
+        });
+    }
+
+    #[test]
+    fn test_state_delattr_missing_raises() {
+        Python::attach(|py| {
+            let state = State::new(py, None);
+            assert!(state.__delattr__(py, "nonexistent").is_err());
+        });
+    }
+
+    // -- Additional UploadFile tests --
+
+    #[test]
+    fn test_upload_file_write_updates_size() {
+        Python::attach(|py| {
+            let io = py.import("io").unwrap();
+            let file = io.call_method1("BytesIO", (b"".as_slice(),)).unwrap();
+            let mut uf = UploadFile::new(py, file.unbind(), None, None, None);
+            assert_eq!(uf.size, None);
+            let data5 = PyBytes::new(py, b"hello");
+            uf.write(py, data5.clone()).unwrap();
+            assert_eq!(uf.size, Some(5));
+            let data3 = PyBytes::new(py, b"!!!");
+            uf.write(py, data3.clone()).unwrap();
+            assert_eq!(uf.size, Some(8));
+        });
+    }
+
+    #[test]
+    fn test_upload_file_content_type_from_headers() {
+        Python::attach(|py| {
+            let io = py.import("io").unwrap();
+            let file = io.call_method1("BytesIO", (b"".as_slice(),)).unwrap();
+            let headers = PyDict::new(py);
+            headers.set_item("content-type", "image/png").unwrap();
+            let uf = UploadFile::new(
+                py, file.unbind(), None, None,
+                Some(headers.into_any().unbind()),
+            );
+            assert_eq!(uf.content_type(py).unwrap(), Some("image/png".into()));
+        });
+    }
+
+    #[test]
+    fn test_upload_file_content_type_none_when_missing() {
+        Python::attach(|py| {
+            let io = py.import("io").unwrap();
+            let file = io.call_method1("BytesIO", (b"".as_slice(),)).unwrap();
+            let uf = UploadFile::new(py, file.unbind(), None, None, None);
+            assert_eq!(uf.content_type(py).unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn test_upload_file_close() {
+        Python::attach(|py| {
+            let io = py.import("io").unwrap();
+            let file = io.call_method1("BytesIO", (b"data".as_slice(),)).unwrap();
+            let uf = UploadFile::new(py, file.unbind(), None, None, None);
+            uf.close(py).unwrap();
+        });
+    }
+
+    // -- Additional DefaultPlaceholder tests --
+
+    #[test]
+    fn test_default_placeholder_value_access() {
+        Python::attach(|py| {
+            let val = pyo3::types::PyString::new(py, "hello").into_any().unbind();
+            let dp = DefaultPlaceholder::new(val);
+            let extracted: String = dp.value.extract(py).unwrap();
+            assert_eq!(extracted, "hello");
+        });
+    }
+
+    // -- URL equality --
+
+    #[test]
+    fn test_url_eq_with_matching_string() {
+        Python::attach(|py| {
+            let url = URL::new("http://example.com".into());
+            let s = pyo3::types::PyString::new(py, "http://example.com");
+            assert!(url.__eq__(s.as_any()).unwrap());
+        });
+    }
+
+    #[test]
+    fn test_url_eq_with_different_string() {
+        Python::attach(|py| {
+            let url = URL::new("http://example.com".into());
+            let s = pyo3::types::PyString::new(py, "http://other.com");
+            assert!(!url.__eq__(s.as_any()).unwrap());
         });
     }
 }

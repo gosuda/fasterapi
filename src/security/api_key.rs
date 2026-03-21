@@ -6,7 +6,7 @@ use super::{
 };
 
 #[pyclass(eq, eq_int, from_py_object)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum APIKeyIn {
     Query,
     Header,
@@ -208,11 +208,62 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(all(test, feature = "testing"))]
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- Pure Rust tests: no Python needed ---
+
+    #[test]
+    fn api_key_in_query_str() {
+        assert_eq!(APIKeyIn::Query.as_str(), "query");
+    }
+
+    #[test]
+    fn api_key_in_header_str() {
+        assert_eq!(APIKeyIn::Header.as_str(), "header");
+    }
+
+    #[test]
+    fn api_key_in_cookie_str() {
+        assert_eq!(APIKeyIn::Cookie.as_str(), "cookie");
+    }
+
+    #[test]
+    fn api_key_in_equality() {
+        assert_eq!(APIKeyIn::Query, APIKeyIn::Query);
+        assert_eq!(APIKeyIn::Header, APIKeyIn::Header);
+        assert_eq!(APIKeyIn::Cookie, APIKeyIn::Cookie);
+    }
+
+    #[test]
+    fn api_key_in_inequality() {
+        assert_ne!(APIKeyIn::Query, APIKeyIn::Header);
+        assert_ne!(APIKeyIn::Header, APIKeyIn::Cookie);
+        assert_ne!(APIKeyIn::Cookie, APIKeyIn::Query);
+    }
+
+    #[test]
+    fn api_key_in_clone() {
+        let original = APIKeyIn::Cookie;
+        let cloned = original;
+        assert_eq!(original, cloned);
+    }
+
+    #[test]
+    fn api_key_in_copy() {
+        let a = APIKeyIn::Query;
+        let b = a;
+        // Both still valid (Copy trait)
+        assert_eq!(a, b);
+    }
+
+    // --- Python-backed tests ---
+
+    #[cfg(feature = "testing")]
     use pyo3::types::PyDict;
 
+    #[cfg(feature = "testing")]
     fn request(
         py: Python<'_>,
         headers: &[(&str, &str)],
@@ -242,6 +293,7 @@ mod tests {
             .unbind())
     }
 
+    #[cfg(feature = "testing")]
     fn dummy_model(py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
         let types = py.import("types")?;
         let kwargs = PyDict::new(py);
@@ -252,6 +304,7 @@ mod tests {
             .unbind())
     }
 
+    #[cfg(feature = "testing")]
     fn awaitable_result(py: Python<'_>, awaitable: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         Ok(py
             .import("asyncio")?
@@ -260,6 +313,153 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
+    fn check_api_key_present() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let result = check_api_key(py, Some(String::from("secret")), true)?;
+            assert_eq!(result.bind(py).extract::<String>()?, "secret");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn check_api_key_empty_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let result = check_api_key(py, Some(String::new()), true);
+            assert!(result.is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn check_api_key_none_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let result = check_api_key(py, None, true);
+            assert!(result.is_err());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn check_api_key_none_optional() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let result = check_api_key(py, None, false)?;
+            assert!(result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn check_api_key_empty_optional() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let result = check_api_key(py, Some(String::new()), false)?;
+            assert!(result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    // Construction tests use direct struct creation with dummy_model (SimpleNamespace)
+    // because ::new() calls openapi_model() which requires the full fastapi Python package.
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn api_key_base_scheme_name_and_auto_error() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let base = APIKeyBase {
+                model: dummy_model(py, "key")?,
+                scheme_name: String::from("APIKeyQuery"),
+                auto_error: true,
+            };
+            assert_eq!(base.scheme_name, "APIKeyQuery");
+            assert!(base.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn api_key_base_auto_error_false() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let base = APIKeyBase {
+                model: dummy_model(py, "token")?,
+                scheme_name: String::from("MyQuery"),
+                auto_error: false,
+            };
+            assert_eq!(base.scheme_name, "MyQuery");
+            assert!(!base.auto_error);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn api_key_base_model_accessible() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let base = APIKeyBase {
+                model: dummy_model(py, "x-api-key")?,
+                scheme_name: String::from("APIKeyHeader"),
+                auto_error: true,
+            };
+            let name: String = base.model.bind(py).getattr("name")?.extract()?;
+            assert_eq!(name, "x-api-key");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn api_key_query_struct_layout() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = APIKeyBase {
+                model: dummy_model(py, "key")?,
+                scheme_name: String::from("APIKeyQuery"),
+                auto_error: true,
+            };
+            let _scheme = Py::new(py, (APIKeyQuery {}, parent))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
+    fn api_key_cookie_struct_layout() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let parent = APIKeyBase {
+                model: dummy_model(py, "session")?,
+                scheme_name: String::from("APIKeyCookie"),
+                auto_error: true,
+            };
+            let _scheme = Py::new(py, (APIKeyCookie {}, parent))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
     fn api_key_query_extracts_key() {
         Python::initialize();
@@ -280,6 +480,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
     fn api_key_cookie_optional_returns_none() {
         Python::initialize();
