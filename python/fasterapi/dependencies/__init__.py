@@ -1,1 +1,1 @@
-from .models import Dependant as Dependant
+"""Dependency injection -- delegates to vendored fastapi.dependencies."""
