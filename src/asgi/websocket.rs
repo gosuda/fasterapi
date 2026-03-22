@@ -376,7 +376,7 @@ impl WebSocket {
     fn url(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let scope = scope_dict(self.scope.bind(py))?;
         let url = build_url_from_scope(&scope)?;
-        let module = py.import("_fasterapi")?;
+        let module = crate::import_core(py)?;
         Ok(module.getattr("URL")?.call1((url,))?.unbind())
     }
 
@@ -441,7 +441,7 @@ impl WebSocket {
         if state.get_type().name()? == "State" {
             Ok(state.unbind())
         } else {
-            let module = py.import("_fasterapi")?;
+            let module = crate::import_core(py)?;
             Ok(module.getattr("State")?.call1((state,))?.unbind())
         }
     }

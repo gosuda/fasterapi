@@ -1,25 +1,45 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import asynccontextmanager
-from typing import Any, TypeVar
+from collections.abc import AsyncGenerator
+from contextlib import AbstractContextManager
+from contextlib import asynccontextmanager as asynccontextmanager
+from typing import TypeVar
+
+import anyio.to_thread
+from anyio import CapacityLimiter
+from starlette.concurrency import iterate_in_threadpool as iterate_in_threadpool
+from starlette.concurrency import run_in_threadpool as run_in_threadpool
+from starlette.concurrency import (
+    run_until_first_complete as run_until_first_complete,
+)
 
 _T = TypeVar("_T")
 
 
-async def run_in_threadpool(func: Callable[..., _T], *args: Any, **kwargs: Any) -> _T:
-    return func(*args, **kwargs)
-
-
-async def iterate_in_threadpool(iterator: Any) -> AsyncIterator[Any]:
-    for item in iterator:
-        yield item
-
-
-async def run_until_first_complete(*args: Any, **kwargs: Any) -> None:
-    return None
-
-
 @asynccontextmanager
-async def contextmanager_in_threadpool(cm: Any) -> AsyncGenerator[Any]:
-    yield cm.__enter__() if hasattr(cm, "__enter__") else cm
+async def contextmanager_in_threadpool(
+    cm: AbstractContextManager[_T],
+) -> AsyncGenerator[_T]:
+    # blocking __exit__ from running waiting on a free thread
+    # can create race conditions/deadlocks if the context manager itself
+    # has its own internal pool (e.g. a database connection pool)
+    # to avoid this we let __exit__ run without a capacity limit
+    # since we're creating a new limiter for each call, any non-zero limit
+    # works (1 is arbitrary)
+    exit_limiter = CapacityLimiter(1)
+    try:
+        yield await run_in_threadpool(cm.__enter__)
+    except Exception as e:
+        ok = bool(await anyio.to_thread.run_sync(cm.__exit__, type(e), e, e.__traceback__, limiter=exit_limiter))
+        if not ok:
+            raise e
+    else:
+        await anyio.to_thread.run_sync(cm.__exit__, None, None, None, limiter=exit_limiter)
+
+
+__all__ = [
+    "contextmanager_in_threadpool",
+    "iterate_in_threadpool",
+    "run_in_threadpool",
+    "run_until_first_complete",
+]

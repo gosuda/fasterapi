@@ -3,33 +3,39 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fasterapi._core.compat import (  # type: ignore[import]
-        ModelField as ModelField,
-        Undefined as Undefined,
-        get_definitions as get_definitions,
-        get_missing_field_error as get_missing_field_error,
-        get_model_fields as get_model_fields,
-        get_model_name_map as get_model_name_map,
-        get_schema_from_model_field as get_schema_from_model_field,
-        is_scalar_field as is_scalar_field,
-        copy_field_info as copy_field_info,
-        create_body_model as create_body_model,
-        normalize_name as normalize_name,
-        serialize_sequence_value as serialize_sequence_value,
-    )
+    import sys as _sys
+
+    _core = _sys.modules.get("fasterapi._core")
+    if _core is None:
+        raise ImportError("_core not loaded yet")
+    _compat_mod = getattr(_core, "compat", None)
+    if _compat_mod is None:
+        raise ImportError("_core.compat not available yet")
+    ModelField = _compat_mod.ModelField
+    Undefined = _compat_mod.Undefined
+    get_definitions = _compat_mod.get_definitions
+    get_missing_field_error = _compat_mod.get_missing_field_error
+    get_model_fields = _compat_mod.get_model_fields
+    get_model_name_map = _compat_mod.get_model_name_map
+    get_schema_from_model_field = _compat_mod.get_schema_from_model_field
+    is_scalar_field = _compat_mod.is_scalar_field
+    copy_field_info = _compat_mod.copy_field_info
+    create_body_model = _compat_mod.create_body_model
+    normalize_name = _compat_mod.normalize_name
+    serialize_sequence_value = _compat_mod.serialize_sequence_value
 
     RequiredParam = Undefined
 
-    from pydantic import ValidationError as ValidationError
     from pydantic import (
         PydanticSchemaGenerationError as PydanticSchemaGenerationError,
     )
     from pydantic import PydanticUndefinedAnnotation as PydanticUndefinedAnnotation
-    from pydantic._internal._typing_extra import (
-        eval_type_lenient as evaluate_forwardref,
-    )
+    from pydantic import ValidationError as ValidationError
     from pydantic._internal._schema_generation_shared import (
         GetJsonSchemaHandler as GetJsonSchemaHandler,
+    )
+    from pydantic._internal._typing_extra import (
+        eval_type_lenient as evaluate_forwardref,
     )
     from pydantic.fields import FieldInfo as FieldInfo
     from pydantic.json_schema import JsonSchemaValue as JsonSchemaValue
@@ -105,3 +111,11 @@ except ImportError:
 
     def with_info_plain_validator_function(function: Any) -> Any:  # type: ignore[misc]
         return function
+
+    def normalize_name(name: str) -> str:  # type: ignore[misc]
+        import re
+
+        return re.sub(r"[^a-zA-Z0-9.\-_]", "_", name)
+
+    def get_model_fields(model: Any) -> list[Any]:  # type: ignore[misc]
+        return []

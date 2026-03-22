@@ -63,7 +63,7 @@ impl BaseHTTPMiddleware {
             }
 
             let request = Python::attach(|py| -> PyResult<Py<PyAny>> {
-                let module = py.import("_fasterapi")?;
+                let module = crate::import_core(py)?;
                 let request_cls = module.getattr("Request")?;
                 Ok(request_cls
                     .call1((scope.clone_ref(py), receive.clone_ref(py)))?
@@ -157,7 +157,7 @@ fn build_response_from_messages(py: Python<'_>, messages: &Py<PyList>) -> PyResu
         }
     }
 
-    let module = py.import("_fasterapi")?;
+    let module = crate::import_core(py)?;
     let response_cls = module.getattr("Response")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("status_code", status)?;
@@ -283,7 +283,7 @@ async def send(message):
     fn base_http_middleware_passes_through_non_http_scopes() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -327,7 +327,7 @@ async def app(scope, receive, send):
     fn base_http_middleware_uses_custom_dispatch() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -378,7 +378,7 @@ async def dispatch(request, call_next):
     fn base_http_middleware_call_next_returns_inner_response() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -429,7 +429,7 @@ async def dispatch(request, call_next):
     fn base_http_middleware_subclass_dispatch_is_used() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -479,7 +479,7 @@ class CustomMiddleware(BaseHTTPMiddleware):
     fn base_http_middleware_preserves_status_from_call_next() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals

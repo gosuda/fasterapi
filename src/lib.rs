@@ -19,6 +19,16 @@ mod utils;
 use crate::asgi::{request, response, websocket};
 use pyo3::prelude::*;
 
+/// Import the fasterapi core module, trying `fasterapi._core` first (maturin)
+/// then `_fasterapi` (cargo test).
+///
+/// # Errors
+/// Returns `PyErr` if neither module can be imported.
+pub fn import_core(py: Python<'_>) -> PyResult<Bound<'_, pyo3::types::PyModule>> {
+    py.import("fasterapi._core")
+        .or_else(|_err| py.import("_fasterapi"))
+}
+
 /// FasterAPI: A faster FastAPI drop-in replacement, implemented in Rust.
 #[cfg(feature = "testing")]
 mod testing_init {
@@ -34,28 +44,30 @@ mod testing_init {
 fn register_python_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", "0.1.0")?;
 
-    // Register submodules
+    // Register submodules — compat, utils, and exceptions MUST come before
+    // app because the embedded Python helpers in app/route import from
+    // fasterapi._compat and fasterapi.exceptions during init.
+    compat::register(m)?;
+    utils::register(m)?;
     asgi::register(m)?;
-    app::register(m)?;
     params::register(m)?;
+    exceptions::register(m)?;
+    encoders::register(m)?;
+    datastructures::register(m)?;
     di::register(m)?;
     openapi::register(m)?;
     security::register(m)?;
+    app::register(m)?;
     middleware::register(m)?;
     server::register(m)?;
     process::register(m)?;
-    compat::register(m)?;
 
-    // Register top-level types
-    exceptions::register(m)?;
+    // Register remaining top-level types
     status::register(m)?;
     background::register(m)?;
-    datastructures::register(m)?;
-    encoders::register(m)?;
     request::register(m)?;
     response::register(m)?;
     websocket::register(m)?;
-    utils::register(m)?;
 
     Ok(())
 }

@@ -1,10 +1,52 @@
+"""FasterAPI routing module.
+
+Re-exports the core routing types from the Rust-backed engine.
+Uses lazy loading to break the circular dependency during _core init.
+"""
+
 from __future__ import annotations
 
 import sys
+from typing import Any
 
-from ._vendor import import_module_fallback
+from starlette.routing import Mount as Mount
 
-# Use vendored FastAPI routing as primary (APIRoute/APIWebSocketRoute have
-# full FastAPI-compatible init signatures). Our Rust route module serves
-# as the internal pipeline; the routing module provides the public API.
-sys.modules[__name__] = import_module_fallback("fastapi.routing", "fasterapi._core.app.route")
+_ROUTE_NAMES = {
+    "APIRoute",
+    "APIWebSocketRoute",
+    "get_request_handler",
+    "get_websocket_app",
+    "serialize_response",
+}
+_APP_NAMES = {"APIRouter"}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _ROUTE_NAMES or name in _APP_NAMES:
+        _core = sys.modules.get("fasterapi._core")
+        if _core is None:
+            from fasterapi._vendor import _load_core
+
+            _core = _load_core()
+        _mod = sys.modules[__name__]
+        _app = _core.app
+        _route = _app.route
+        _mod.APIRouter = _app.APIRouter
+        _mod.APIRoute = _route.APIRoute
+        _mod.APIWebSocketRoute = _route.APIWebSocketRoute
+        _mod.get_request_handler = _route.get_request_handler
+        _mod.get_websocket_app = _route.get_websocket_app
+        _mod.serialize_response = _route.serialize_response
+        return getattr(_mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = [
+    "APIRoute",
+    "APIRouter",
+    "APIWebSocketRoute",
+    "Mount",
+    "get_request_handler",
+    "get_websocket_app",
+    "serialize_response",
+]

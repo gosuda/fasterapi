@@ -741,11 +741,16 @@ fn get_flat_dependant_inner(
         }
         let flat_sub = get_flat_dependant_inner(py, sub_dep, skip_repeats, visited)?;
         // Merge sub's params into flat.
-        flat.path_params.extend(flat_sub.path_params.iter().map(|p| p.clone_ref(py)));
-        flat.query_params.extend(flat_sub.query_params.iter().map(|p| p.clone_ref(py)));
-        flat.header_params.extend(flat_sub.header_params.iter().map(|p| p.clone_ref(py)));
-        flat.cookie_params.extend(flat_sub.cookie_params.iter().map(|p| p.clone_ref(py)));
-        flat.body_params.extend(flat_sub.body_params.iter().map(|p| p.clone_ref(py)));
+        flat.path_params
+            .extend(flat_sub.path_params.iter().map(|p| p.clone_ref(py)));
+        flat.query_params
+            .extend(flat_sub.query_params.iter().map(|p| p.clone_ref(py)));
+        flat.header_params
+            .extend(flat_sub.header_params.iter().map(|p| p.clone_ref(py)));
+        flat.cookie_params
+            .extend(flat_sub.cookie_params.iter().map(|p| p.clone_ref(py)));
+        flat.body_params
+            .extend(flat_sub.body_params.iter().map(|p| p.clone_ref(py)));
     }
 
     Ok(flat)
@@ -768,7 +773,11 @@ fn dependant_cache_key(py: Python<'_>, d: &Dependant) -> PyResult<Py<PyAny>> {
         Some(s) => PyTuple::new(py, s)?.into_any().unbind(),
         None => PyTuple::empty(py).into_any().unbind(),
     };
-    Ok(PyTuple::new(py, [call_id.bind(py), name.bind(py), scopes.bind(py)])?.into_any().unbind())
+    Ok(
+        PyTuple::new(py, [call_id.bind(py), name.bind(py), scopes.bind(py)])?
+            .into_any()
+            .unbind(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -831,15 +840,18 @@ fn _should_embed_body_fields(py: Python<'_>, fields: &Bound<'_, PyList>) -> PyRe
     }
 
     // If it's a Form (not a BaseModel or union of BaseModels), embed.
-    let params_mod = py.import("_fasterapi")?.getattr("params")?;
+    let params_mod = crate::import_core(py)?.getattr("params")?;
     let form_cls = params_mod.getattr("Form")?;
     let builtins = py.import("builtins")?;
     let isinstance = builtins.getattr("isinstance")?;
-    if isinstance.call1((&field_info, &form_cls))?.extract::<bool>()? {
+    if isinstance
+        .call1((&field_info, &form_cls))?
+        .extract::<bool>()?
+    {
         let annotation = field_info.getattr("annotation")?;
         let pydantic = py.import("pydantic")?;
         let base_model = pydantic.getattr("BaseModel")?;
-        let shared = py.import("_fasterapi")?.getattr("compat")?;
+        let shared = crate::import_core(py)?.getattr("compat")?;
         let lenient_issubclass = shared.getattr("lenient_issubclass")?;
         let is_base = lenient_issubclass.call1((&annotation, &base_model))?;
         if !is_base.extract::<bool>()? {
@@ -875,13 +887,19 @@ fn get_body_field(
     let model_name = format!("Body_{name}");
     let body_params_list = PyList::new(py, d.body_params.iter().map(|p| p.bind(py)))?;
 
-    let compat = py.import("_fasterapi")?.getattr("compat")?;
+    let compat = crate::import_core(py)?.getattr("compat")?;
     let create_body_model = compat.getattr("create_body_model")?;
     let body_model = create_body_model.call(
         (),
         Some(
-            &[("fields", body_params_list.as_any()), ("model_name", model_name.into_pyobject(py)?.into_any().as_any())]
-                .into_py_dict(py)?,
+            &[
+                ("fields", body_params_list.as_any()),
+                (
+                    "model_name",
+                    model_name.into_pyobject(py)?.into_any().as_any(),
+                ),
+            ]
+            .into_py_dict(py)?,
         ),
     )?;
 
@@ -896,7 +914,7 @@ fn get_body_field(
     }
 
     // Determine field info class: File > Form > Body.
-    let params_mod = py.import("_fasterapi")?.getattr("params")?;
+    let params_mod = crate::import_core(py)?.getattr("params")?;
     let file_cls = params_mod.getattr("File")?;
     let form_cls = params_mod.getattr("Form")?;
     let body_cls = params_mod.getattr("Body")?;
@@ -947,7 +965,7 @@ fn get_body_field(
         body_cls.call((), Some(&kwargs))?
     };
 
-    let utils_mod = py.import("_fasterapi")?.getattr("utils")?;
+    let utils_mod = crate::import_core(py)?.getattr("utils")?;
     let create_mf = utils_mod.getattr("create_model_field")?;
     let mf_kwargs = PyDict::new(py);
     mf_kwargs.set_item("name", "body")?;

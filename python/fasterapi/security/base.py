@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from .._vendor import export_symbols
+from fasterapi.openapi.models import SecurityBase as SecurityBaseModel
+
+
+class SecurityBase:
+    model: SecurityBaseModel
+    scheme_name: str
+
 
 __all__ = ["SecurityBase"]
-
-globals().update(export_symbols("fasterapi._core.security", "fastapi.security.base", __all__))

@@ -1221,7 +1221,7 @@ impl FasterAPIApp {
     // -----------------------------------------------------------------
 
     fn setup(&mut self, _py: Python<'_>) -> PyResult<()> {
-        // No-op: the middleware stack is lazily built on first `__call__`.
+        // No-op: actual setup happens lazily in __call__ via _run_setup().
         Ok(())
     }
 
@@ -1262,6 +1262,65 @@ impl FasterAPIApp {
             }
         }
 
+        // Wrap in ExceptionMiddleware with configured exception handlers.
+        // This catches HTTPException, RequestValidationError, etc. and
+        // converts them to proper HTTP responses.
+        let exc_mw_cls = py
+            .import("starlette.middleware.exceptions")?
+            .getattr("ExceptionMiddleware")?;
+        let exc_kwargs = PyDict::new(py);
+        exc_kwargs.set_item("app", app.bind(py))?;
+        exc_kwargs.set_item("handlers", self.exception_handlers.bind(py))?;
+        exc_kwargs.set_item("debug", self.debug)?;
+        app = exc_mw_cls.call((), Some(&exc_kwargs))?.unbind();
+
+        // Install default handlers for HTTPException and
+        // RequestValidationError if not already configured.
+        let handlers_dict = self.exception_handlers.bind(py).cast::<PyDict>()?;
+        let exc_mw_bound = app.bind(py);
+
+        // HTTPException handler
+        let http_exc_cls = py
+            .import("fasterapi.exceptions")?
+            .getattr("HTTPException")?;
+        if !handlers_dict.contains(&http_exc_cls)? {
+            let handler = py
+                .import("fasterapi.exception_handlers")?
+                .getattr("http_exception_handler")?;
+            exc_mw_bound.call_method1("add_exception_handler", (&http_exc_cls, &handler))?;
+        }
+
+        // RequestValidationError handler
+        let rv_exc_cls = py
+            .import("fasterapi.exceptions")?
+            .getattr("RequestValidationError")?;
+        if !handlers_dict.contains(&rv_exc_cls)? {
+            let handler = py
+                .import("fasterapi.exception_handlers")?
+                .getattr("request_validation_exception_handler")?;
+            exc_mw_bound.call_method1("add_exception_handler", (&rv_exc_cls, &handler))?;
+        }
+
+        // WebSocketRequestValidationError handler
+        let ws_rv_cls = py
+            .import("fasterapi.exceptions")?
+            .getattr("WebSocketRequestValidationError")?;
+        if !handlers_dict.contains(&ws_rv_cls)? {
+            let handler = py
+                .import("fasterapi.exception_handlers")?
+                .getattr("websocket_request_validation_exception_handler")?;
+            exc_mw_bound.call_method1("add_exception_handler", (&ws_rv_cls, &handler))?;
+        }
+
+        // Wrap in ServerErrorMiddleware as the outermost layer.
+        let server_mw_cls = py
+            .import("starlette.middleware.errors")?
+            .getattr("ServerErrorMiddleware")?;
+        let server_kwargs = PyDict::new(py);
+        server_kwargs.set_item("app", app.bind(py))?;
+        server_kwargs.set_item("debug", self.debug)?;
+        app = server_mw_cls.call((), Some(&server_kwargs))?.unbind();
+
         self.built_middleware = Some(app.clone_ref(py));
         Ok(app)
     }
@@ -1278,10 +1337,17 @@ impl FasterAPIApp {
         send: Py<PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let app_obj = slf.as_any().clone().unbind();
-        let mut this = slf.borrow_mut();
-        if this.built_middleware.is_none() {
-            let _ = this.build_middleware_stack(py)?;
+        {
+            let this = slf.borrow();
+            if this.built_middleware.is_none() {
+                drop(this);
+                // Lazy setup: add OpenAPI/docs routes before first request.
+                Self::run_setup(py, &slf)?;
+                let mut this = slf.borrow_mut();
+                let _ = this.build_middleware_stack(py)?;
+            }
         }
+        let this = slf.borrow();
         let target_app = this.built_middleware.as_ref().map_or_else(
             || this.router.clone_ref(py).into_any(),
             |value| value.clone_ref(py),
@@ -1365,6 +1431,85 @@ impl FasterAPIApp {
 }
 
 impl FasterAPIApp {
+    /// Add OpenAPI schema, Swagger UI, and ReDoc routes if configured.
+    /// Called lazily from `__call__` before the first request.
+    fn run_setup(py: Python<'_>, app: &Bound<'_, Self>) -> PyResult<()> {
+        let code = c"
+from starlette.requests import Request
+from starlette.routing import Route
+
+def get_setup_routes(app):
+    routes = []
+    openapi_url = app.openapi_url
+    docs_url = app.docs_url
+    redoc_url = app.redoc_url
+    oauth2_redirect_url = app.swagger_ui_oauth2_redirect_url
+    title = app.title
+    root_path_in_servers = app.root_path_in_servers
+    swagger_ui_init_oauth = getattr(app, 'swagger_ui_init_oauth', None)
+    swagger_ui_parameters = getattr(app, 'swagger_ui_parameters', None)
+
+    if openapi_url:
+        from fasterapi.responses import JSONResponse
+        async def openapi_endpoint(request):
+            root_path = request.scope.get('root_path', '').rstrip('/')
+            schema = app.openapi()
+            if root_path and root_path_in_servers:
+                server_urls = {s.get('url') for s in schema.get('servers', [])}
+                if root_path not in server_urls:
+                    schema = dict(schema)
+                    schema['servers'] = [{'url': root_path}] + schema.get('servers', [])
+            return JSONResponse(schema)
+        routes.append(Route(openapi_url, openapi_endpoint, include_in_schema=False))
+
+    if openapi_url and docs_url:
+        from fasterapi.openapi.docs import get_swagger_ui_html
+        async def swagger_ui_html(request):
+            root_path = request.scope.get('root_path', '').rstrip('/')
+            full_openapi_url = root_path + openapi_url
+            full_oauth2 = (root_path + oauth2_redirect_url) if oauth2_redirect_url else None
+            return get_swagger_ui_html(
+                openapi_url=full_openapi_url,
+                title=title + ' - Swagger UI',
+                oauth2_redirect_url=full_oauth2,
+                init_oauth=swagger_ui_init_oauth,
+                swagger_ui_parameters=swagger_ui_parameters,
+            )
+        routes.append(Route(docs_url, swagger_ui_html, include_in_schema=False))
+
+        if oauth2_redirect_url:
+            from fasterapi.openapi.docs import get_swagger_ui_oauth2_redirect_html
+            async def swagger_ui_redirect(request):
+                return get_swagger_ui_oauth2_redirect_html()
+            routes.append(Route(oauth2_redirect_url, swagger_ui_redirect, include_in_schema=False))
+
+    if openapi_url and redoc_url:
+        from fasterapi.openapi.docs import get_redoc_html
+        async def redoc_html(request):
+            root_path = request.scope.get('root_path', '').rstrip('/')
+            full_openapi_url = root_path + openapi_url
+            return get_redoc_html(openapi_url=full_openapi_url, title=title + ' - ReDoc')
+        routes.append(Route(redoc_url, redoc_html, include_in_schema=False))
+
+    return routes
+";
+        let module = PyModule::from_code(
+            py,
+            code,
+            c"fasterapi_setup_helper.py",
+            c"fasterapi_setup_helper",
+        )?;
+        let setup_routes = module.getattr("get_setup_routes")?.call1((app,))?;
+        // Append the setup routes to the router's route list.
+        let this = app.borrow();
+        let binding = this.routes(py)?;
+        let route_list = binding.bind(py).cast::<PyList>()?;
+        for route in setup_routes.try_iter()? {
+            route_list.append(route?)?;
+        }
+        Ok(())
+    }
+
     /// Shared implementation for all HTTP method decorators on the app.
     /// Delegates to the router's corresponding method.
     #[allow(clippy::too_many_arguments)]
@@ -1434,13 +1579,28 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     m.add_class::<FasterAPIApp>()?;
 
-    // Mark FasterAPI as an async callable so that
-    // inspect.iscoroutinefunction(app) returns True.
+    // Mark FasterAPI.__call__ as an async callable so that
+    // inspect.iscoroutinefunction(app) returns True on Python 3.13+.
     // Without this, ASGI servers (Starlette TestClient) misdetect it as ASGI2.
-    let coroutines = py.import("asyncio.coroutines")?;
-    let sentinel = coroutines.getattr("_is_coroutine")?;
+    //
+    // Python 3.13 uses inspect._has_coroutine_mark() which checks
+    // _is_coroutine_marker. Use inspect.markcoroutinefunction if available,
+    // otherwise fall back to setting asyncio.coroutines._is_coroutine.
     let cls = m.getattr("FasterAPI")?;
-    cls.setattr("_is_coroutine", sentinel)?;
+    let inspect_mod = py.import("inspect")?;
+    if let Ok(mark_fn) = inspect_mod.getattr("markcoroutinefunction") {
+        // Python 3.12+: use markcoroutinefunction on the __call__ descriptor
+        let call_method = cls.getattr("__call__")?;
+        let _ = mark_fn.call1((&call_method,));
+        // Also mark the class itself (for asyncio.iscoroutinefunction fallback)
+        let _ = mark_fn.call1((&cls,));
+    }
+    // Always set the asyncio sentinel as well (for older starlette / <3.13)
+    if let Ok(coroutines) = py.import("asyncio.coroutines") {
+        if let Ok(sentinel) = coroutines.getattr("_is_coroutine") {
+            let _ = cls.setattr("_is_coroutine", sentinel);
+        }
+    }
 
     Ok(())
 }

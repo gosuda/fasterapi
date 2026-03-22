@@ -203,103 +203,129 @@ impl FastAPIError {
 // accept kwargs matching the vendored FastAPI API exactly.
 
 const EXCEPTION_CLASSES: &str = r#"
-from http import HTTPStatus
-from starlette.exceptions import HTTPException as _StarletteHTTPException
-from starlette.exceptions import WebSocketException as _StarletteWebSocketException
+# Try to import from fasterapi.exceptions first (canonical source).
+# Fall back to defining inline if fasterapi.exceptions isn't available yet
+# (happens during _core module initialization).
+import sys as _sys
 
-class HTTPException(_StarletteHTTPException):
-    def __init__(self, status_code=500, detail=None, headers=None):
-        self.status_code = status_code
-        if detail is None:
-            try:
-                phrase = HTTPStatus(status_code).phrase
-            except ValueError:
-                phrase = ""
-            self.detail = phrase
-        else:
-            self.detail = detail
-        self.headers = headers
-        super().__init__(status_code=status_code, detail=self.detail)
+_fapi_exc = None
+try:
+    if 'fasterapi.exceptions' in _sys.modules:
+        _fapi_exc = _sys.modules['fasterapi.exceptions']
+    else:
+        import importlib
+        _fapi_exc = importlib.import_module('fasterapi.exceptions')
+except (ImportError, AttributeError):
+    pass
 
-    def __repr__(self):
-        return f"HTTPException(status_code={self.status_code}, detail={self.detail!r})"
+if _fapi_exc is not None:
+    HTTPException = _fapi_exc.HTTPException
+    WebSocketException = _fapi_exc.WebSocketException
+    ValidationException = _fapi_exc.ValidationException
+    RequestValidationError = _fapi_exc.RequestValidationError
+    ResponseValidationError = _fapi_exc.ResponseValidationError
+    WebSocketRequestValidationError = _fapi_exc.WebSocketRequestValidationError
+    FastAPIError = _fapi_exc.FastAPIError
+    DependencyScopeError = _fapi_exc.DependencyScopeError
+    PydanticV1NotSupportedError = _fapi_exc.PydanticV1NotSupportedError
+else:
+    from http import HTTPStatus
+    from starlette.exceptions import HTTPException as _StarletteHTTPException
+    from starlette.exceptions import WebSocketException as _StarletteWebSocketException
 
-    def __str__(self):
-        return f"{self.status_code}: {self.detail}"
+    class HTTPException(_StarletteHTTPException):
+        def __init__(self, status_code=500, detail=None, headers=None):
+            self.status_code = status_code
+            if detail is None:
+                try:
+                    phrase = HTTPStatus(status_code).phrase
+                except ValueError:
+                    phrase = ''
+                self.detail = phrase
+            else:
+                self.detail = detail
+            self.headers = headers
+            super().__init__(status_code=status_code, detail=self.detail)
+
+        def __repr__(self):
+            return f'HTTPException(status_code={self.status_code}, detail={self.detail!r})'
+
+        def __str__(self):
+            return f'{self.status_code}: {self.detail}'
 
 
-class WebSocketException(_StarletteWebSocketException):
-    def __init__(self, code=1008, reason=None):
-        self.code = code
-        self.reason = reason or ""
-        super().__init__(code=code, reason=self.reason)
+    class WebSocketException(_StarletteWebSocketException):
+        def __init__(self, code=1008, reason=None):
+            self.code = code
+            self.reason = reason or ''
+            super().__init__(code=code, reason=self.reason)
 
-    def __repr__(self):
-        return f"WebSocketException(code={self.code}, reason={self.reason!r})"
+        def __repr__(self):
+            return f'WebSocketException(code={self.code}, reason={self.reason!r})'
 
-    def __str__(self):
-        return f"{self.code}: {self.reason}"
+        def __str__(self):
+            return f'{self.code}: {self.reason}'
 
 
-class ValidationException(Exception):
-    def __init__(self, errors, *, endpoint_ctx=None):
-        self._errors = errors
-        self.endpoint_ctx = endpoint_ctx or {}
-        self.endpoint_function = self.endpoint_ctx.get("function")
-        self.endpoint_path = self.endpoint_ctx.get("path")
-        self.endpoint_file = self.endpoint_ctx.get("file")
-        self.endpoint_line = self.endpoint_ctx.get("line")
-        super().__init__(str(self))
+    class ValidationException(Exception):
+        def __init__(self, errors, *, endpoint_ctx=None):
+            self._errors = errors
+            self.endpoint_ctx = endpoint_ctx or {}
+            self.endpoint_function = self.endpoint_ctx.get('function')
+            self.endpoint_path = self.endpoint_ctx.get('path')
+            self.endpoint_file = self.endpoint_ctx.get('file')
+            self.endpoint_line = self.endpoint_ctx.get('line')
+            super().__init__(str(self))
 
-    def errors(self):
-        return self._errors
+        def errors(self):
+            return self._errors
 
-    def _format_endpoint_context(self):
-        if not (self.endpoint_file and self.endpoint_line and self.endpoint_function):
+        def _format_endpoint_context(self):
+            if not (self.endpoint_file and self.endpoint_line and self.endpoint_function):
+                if self.endpoint_path:
+                    return f'\n  Endpoint: {self.endpoint_path}'
+                return ''
+            context = f'\n  File "{self.endpoint_file}", line {self.endpoint_line}, in {self.endpoint_function}'
             if self.endpoint_path:
-                return f"\n  Endpoint: {self.endpoint_path}"
-            return ""
-        context = f'\n  File "{self.endpoint_file}", line {self.endpoint_line}, in {self.endpoint_function}'
-        if self.endpoint_path:
-            context += f"\n    {self.endpoint_path}"
-        return context
+                context += f'\n    {self.endpoint_path}'
+            return context
 
-    def __str__(self):
-        s = "s" if len(self._errors) != 1 else ""
-        message = f"{len(self._errors)} validation error{s}:\n"
-        for err in self._errors:
-            message += f"  {err}\n"
-        message += self._format_endpoint_context()
-        return message.rstrip()
+        def __str__(self):
+            s = 's' if len(self._errors) != 1 else ''
+            message = f'{len(self._errors)} validation error{s}:\n'
+            for err in self._errors:
+                message += f'  {err}\n'
+            message += self._format_endpoint_context()
+            return message.rstrip()
 
 
-class RequestValidationError(ValidationException):
-    def __init__(self, errors, *, body=None, endpoint_ctx=None):
-        super().__init__(errors, endpoint_ctx=endpoint_ctx)
-        self.body = body
+    class RequestValidationError(ValidationException):
+        def __init__(self, errors, *, body=None, endpoint_ctx=None):
+            super().__init__(errors, endpoint_ctx=endpoint_ctx)
+            self.body = body
 
 
-class ResponseValidationError(ValidationException):
-    def __init__(self, errors, *, body=None, endpoint_ctx=None):
-        super().__init__(errors, endpoint_ctx=endpoint_ctx)
-        self.body = body
+    class ResponseValidationError(ValidationException):
+        def __init__(self, errors, *, body=None, endpoint_ctx=None):
+            super().__init__(errors, endpoint_ctx=endpoint_ctx)
+            self.body = body
 
 
-class WebSocketRequestValidationError(ValidationException):
-    def __init__(self, errors, *, endpoint_ctx=None):
-        super().__init__(errors, endpoint_ctx=endpoint_ctx)
+    class WebSocketRequestValidationError(ValidationException):
+        def __init__(self, errors, *, endpoint_ctx=None):
+            super().__init__(errors, endpoint_ctx=endpoint_ctx)
 
 
-class FastAPIError(RuntimeError):
-    pass
+    class FastAPIError(RuntimeError):
+        pass
 
 
-class DependencyScopeError(FastAPIError):
-    pass
+    class DependencyScopeError(FastAPIError):
+        pass
 
 
-class PydanticV1NotSupportedError(FastAPIError):
-    pass
+    class PydanticV1NotSupportedError(FastAPIError):
+        pass
 
 
 class FastAPIDeprecationWarning(UserWarning):
@@ -310,14 +336,14 @@ class FastAPIDeprecationWarning(UserWarning):
 
 const EXCEPTION_HANDLER_HELPER: &str = r#"
 try:
-    from fastapi._core.utils import is_body_allowed_for_status_code
+    from fasterapi._core.utils import is_body_allowed_for_status_code
 except ImportError:
-    from fastapi.utils import is_body_allowed_for_status_code
+    from fasterapi.utils import is_body_allowed_for_status_code
 
 try:
-    from fastapi._core.encoders import jsonable_encoder
+    from fasterapi._core.encoders import jsonable_encoder
 except ImportError:
-    from fastapi.encoders import jsonable_encoder
+    from fasterapi.encoders import jsonable_encoder
 
 from starlette.responses import Response, JSONResponse
 

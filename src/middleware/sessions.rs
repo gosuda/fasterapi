@@ -662,7 +662,7 @@ async def send(message):
     fn session_middleware_sets_cookie_when_session_changes() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -707,7 +707,7 @@ async def app(scope, receive, send):
     fn session_middleware_reads_signed_cookie() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -749,7 +749,7 @@ async def app(scope, receive, send):
     fn session_middleware_clears_cookie_when_session_becomes_empty() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals

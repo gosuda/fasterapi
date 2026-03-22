@@ -1,21 +1,20 @@
-"""FasterAPI facade.
+"""FasterAPI — a Rust-backed drop-in replacement for FastAPI.
 
-Rust-backed exports currently live in ``fasterapi._core`` for the package
-version and HTTP/WebSocket status constants. App-facing request, response,
-parameter, security, and exception types remain Python compatibility wrappers so
-existing FastAPI/Starlette behavior stays intact while the Rust core continues
-to close parity gaps.
+The core engine lives in ``fasterapi._core`` (Rust via PyO3). The Python
+facade in this package re-exports types for API compatibility.
+
+Application and routing types (FastAPI, APIRouter) are loaded lazily to
+break the circular dependency during _core initialization.
 """
 
 from __future__ import annotations
 
-from . import status as status
-from ._vendor import import_module_fallback
+import sys
+from typing import Any
 
-# Compatibility-backed top-level API surface.
-from .applications import APIRouter as APIRouter
-from .applications import FastAPI as FastAPI
-from .applications import FasterAPI as FasterAPI
+from . import status as status
+
+# Standalone facade modules — no _core dependency at import time.
 from .background import BackgroundTasks as BackgroundTasks
 from .datastructures import UploadFile as UploadFile
 from .encoders import jsonable_encoder as jsonable_encoder
@@ -35,8 +34,33 @@ from .responses import Response as Response
 from .websockets import WebSocket as WebSocket
 from .websockets import WebSocketDisconnect as WebSocketDisconnect
 
-# Rust-backed today.
-__version__ = import_module_fallback("fasterapi._core", "fastapi").__version__
+# Version from Rust core (with fallback).
+try:
+    from ._vendor import _load_core as _lc
+
+    __version__: str = _lc().__version__  # type: ignore[union-attr]
+except Exception:
+    __version__ = "0.1.0"
+
+# Lazy-loaded symbols that depend on _core (to break circular import).
+_LAZY = {"FastAPI", "FasterAPI", "APIRouter"}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY:
+        _core = sys.modules.get("fasterapi._core")
+        if _core is None:
+            from ._vendor import _load_core
+
+            _core = _load_core()
+        _app = _core.app
+        _mod = sys.modules[__name__]
+        _mod.FastAPI = _app.FastAPI
+        _mod.FasterAPI = _app.FastAPI
+        _mod.APIRouter = _app.APIRouter
+        return getattr(_mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "APIRouter",

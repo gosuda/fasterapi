@@ -26,14 +26,14 @@ for _mod_name in ('fasterapi._core', '_fasterapi'):
         break
 
 try:
-    from fastapi.routing import APIRoute, APIWebSocketRoute
-    from fastapi.responses import JSONResponse
-    from fastapi.utils import generate_unique_id as _default_generate_unique_id
+    from fasterapi.routing import APIRoute, APIWebSocketRoute
+    from fasterapi.responses import JSONResponse
+    from fasterapi.utils import generate_unique_id as _default_generate_unique_id
 except ImportError:
     try:
-        from fastapi.routing import APIRoute, APIWebSocketRoute
-        from fastapi.responses import JSONResponse
-        from fastapi.utils import generate_unique_id as _default_generate_unique_id
+        from fasterapi.routing import APIRoute, APIWebSocketRoute
+        from fasterapi.responses import JSONResponse
+        from fasterapi.utils import generate_unique_id as _default_generate_unique_id
     except ImportError:
         APIRoute = None
         APIWebSocketRoute = None
@@ -87,8 +87,7 @@ fn load_routing_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     let code = CString::new(ROUTING_HELPER).expect("routing helper must not contain NUL bytes");
     let filename =
         CString::new("fasterapi_routing_helper.py").expect("static filename must be valid");
-    let name =
-        CString::new("fasterapi_routing_helper").expect("static module name must be valid");
+    let name = CString::new("fasterapi_routing_helper").expect("static module name must be valid");
     PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
 }
 
@@ -98,10 +97,7 @@ fn load_routing_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
 
 pub(crate) fn default_response_class(py: Python<'_>) -> PyResult<Py<PyAny>> {
     let helper = load_routing_helper(py)?;
-    Ok(helper
-        .getattr("default_response_class")?
-        .call0()?
-        .unbind())
+    Ok(helper.getattr("default_response_class")?.call0()?.unbind())
 }
 
 pub(crate) fn default_generate_unique_id_function(py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -581,12 +577,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "GET", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "GET",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -620,12 +635,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "POST", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "POST",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -659,12 +693,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "PUT", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "PUT",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -698,12 +751,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "DELETE", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "DELETE",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -737,12 +809,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "PATCH", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "PATCH",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -776,12 +867,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "OPTIONS", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "OPTIONS",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -815,12 +925,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "HEAD", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "HEAD",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -854,12 +983,31 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         http_method_decorator(
-            slf, py, path, "TRACE", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            slf,
+            py,
+            path,
+            "TRACE",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -922,7 +1070,8 @@ impl APIRouter {
     ) -> PyResult<()> {
         // Create via direct import; websocket routes are simpler.
         let fallback = "fastapi.routing";
-        let routing = py.import("fasterapi.routing")
+        let routing = py
+            .import("fasterapi.routing")
             .or_else(|_| py.import(fallback))?;
         let kwargs = PyDict::new(py);
         kwargs.set_item("path", &path)?;
@@ -953,7 +1102,9 @@ impl APIRouter {
             py,
             None,
             None,
-            move |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+            move |args: &Bound<'_, pyo3::types::PyTuple>,
+                  _kwargs: Option<&Bound<'_, PyDict>>|
+                  -> PyResult<Py<PyAny>> {
                 let py = args.py();
                 let func = args.get_item(0)?;
                 let add_kwargs = PyDict::new(py);
@@ -1009,11 +1160,8 @@ impl APIRouter {
         let our_routes = self.routes.bind(py).cast::<PyList>()?;
 
         for route in child_routes.iter() {
-            // Clone the route by re-creating it with merged prefix/tags/deps.
             let route_path: String = route.getattr("path")?.extract()?;
             let full_path = format!("{prefix}{route_path}");
-            let cloned = route.call_method0("__class__")?;
-
             // Rather than deep-copy every attribute, we construct a shallow
             // wrapper: copy the route object, override path-related attrs.
             let copy = py.import("copy")?.call_method1("copy", (&route,))?;
@@ -1087,7 +1235,6 @@ impl APIRouter {
                 copy.setattr("callbacks", merged)?;
             }
 
-            let _ = cloned;
             our_routes.append(copy)?;
         }
         Ok(())
@@ -1108,7 +1255,9 @@ impl APIRouter {
             py,
             None,
             None,
-            |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+            |args: &Bound<'_, pyo3::types::PyTuple>,
+             _kwargs: Option<&Bound<'_, PyDict>>|
+             -> PyResult<Py<PyAny>> {
                 let func = args.get_item(0)?;
                 Ok(func.unbind())
             },
@@ -1145,10 +1294,8 @@ impl APIRouter {
         // Iterate routes looking for one with the matching name.
         let routes = self.routes.bind(py).cast::<PyList>()?;
         for route in routes.iter() {
-            let route_name: Option<String> = route
-                .getattr("name")
-                .ok()
-                .and_then(|n| n.extract().ok());
+            let route_name: Option<String> =
+                route.getattr("name").ok().and_then(|n| n.extract().ok());
             if route_name.as_deref() == Some(name.as_str()) {
                 // Delegate to the route's own url_path_for if it has one.
                 if let Ok(method) = route.getattr("url_path_for") {
@@ -1253,7 +1400,8 @@ impl APIRouter {
                         if route_path == alt_path {
                             // Send a redirect response.
                             let redirect = py.import("starlette.responses")?;
-                            let response = redirect.getattr("RedirectResponse")?.call1((&alt_path,))?;
+                            let response =
+                                redirect.getattr("RedirectResponse")?.call1((&alt_path,))?;
                             let result = response.call1((
                                 scope_obj.clone_ref(py),
                                 receive_obj.clone_ref(py),
@@ -1368,12 +1516,19 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();
     m.add_class::<APIRouter>()?;
 
-    // Mark APIRouter as an async callable so that
-    // inspect.iscoroutinefunction(router) returns True (ASGI3 detection).
-    let coroutines = py.import("asyncio.coroutines")?;
-    let sentinel = coroutines.getattr("_is_coroutine")?;
+    // Mark APIRouter.__call__ as async (ASGI3 detection).
     let cls = m.getattr("APIRouter")?;
-    cls.setattr("_is_coroutine", sentinel)?;
+    let inspect_mod = py.import("inspect")?;
+    if let Ok(mark_fn) = inspect_mod.getattr("markcoroutinefunction") {
+        let call_method = cls.getattr("__call__")?;
+        let _ = mark_fn.call1((&call_method,));
+        let _ = mark_fn.call1((&cls,));
+    }
+    if let Ok(coroutines) = py.import("asyncio.coroutines") {
+        if let Ok(sentinel) = coroutines.getattr("_is_coroutine") {
+            let _ = cls.setattr("_is_coroutine", sentinel);
+        }
+    }
 
     Ok(())
 }

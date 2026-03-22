@@ -3,21 +3,27 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fasterapi._core.compat import (  # type: ignore[import]
-        lenient_issubclass as lenient_issubclass,
-        field_annotation_is_scalar as field_annotation_is_scalar,
-        field_annotation_is_sequence as field_annotation_is_sequence,
-        field_annotation_is_scalar_sequence as field_annotation_is_scalar_sequence,
-        value_is_sequence as value_is_sequence,
-        is_bytes_or_nonable_bytes_annotation as is_bytes_or_nonable_bytes_annotation,
-        is_uploadfile_or_nonable_uploadfile_annotation as is_uploadfile_or_nonable_uploadfile_annotation,
-        is_bytes_sequence_annotation as is_bytes_sequence_annotation,
-        is_uploadfile_sequence_annotation as is_uploadfile_sequence_annotation,
-        is_pydantic_v1_model_instance as is_pydantic_v1_model_instance,
-        annotation_is_pydantic_v1 as annotation_is_pydantic_v1,
-        PYDANTIC_VERSION_MINOR_TUPLE as PYDANTIC_VERSION_MINOR_TUPLE,
-        sequence_types as sequence_types,
-    )
+    import sys as _sys
+
+    _core = _sys.modules.get("fasterapi._core")
+    if _core is None:
+        raise ImportError("_core not loaded yet")
+    _compat_mod = getattr(_core, "compat", None)
+    if _compat_mod is None:
+        raise ImportError("_core.compat not available yet")
+    lenient_issubclass = _compat_mod.lenient_issubclass
+    field_annotation_is_scalar = _compat_mod.field_annotation_is_scalar
+    field_annotation_is_sequence = _compat_mod.field_annotation_is_sequence
+    field_annotation_is_scalar_sequence = _compat_mod.field_annotation_is_scalar_sequence
+    value_is_sequence = _compat_mod.value_is_sequence
+    is_bytes_or_nonable_bytes_annotation = _compat_mod.is_bytes_or_nonable_bytes_annotation
+    is_uploadfile_or_nonable_uploadfile_annotation = _compat_mod.is_uploadfile_or_nonable_uploadfile_annotation
+    is_bytes_sequence_annotation = _compat_mod.is_bytes_sequence_annotation
+    is_uploadfile_sequence_annotation = _compat_mod.is_uploadfile_sequence_annotation
+    is_pydantic_v1_model_instance = _compat_mod.is_pydantic_v1_model_instance
+    annotation_is_pydantic_v1 = _compat_mod.annotation_is_pydantic_v1
+    PYDANTIC_VERSION_MINOR_TUPLE = _compat_mod.PYDANTIC_VERSION_MINOR_TUPLE
+    sequence_types = _compat_mod.sequence_types
 
     def field_annotation_is_complex(annotation: Any) -> bool:
         return not field_annotation_is_scalar(annotation)

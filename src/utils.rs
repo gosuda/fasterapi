@@ -91,7 +91,7 @@ fn create_model_field(
     mode: &str,
 ) -> PyResult<Py<PyAny>> {
     // Check for pydantic v1 annotations.
-    let compat = py.import("_fasterapi")?.getattr("compat")?;
+    let compat = crate::import_core(py)?.getattr("compat")?;
     let is_v1: bool = compat
         .call_method1("annotation_is_pydantic_v1", (type_,))?
         .extract()?;
@@ -126,8 +126,7 @@ fn create_model_field(
     };
 
     // Try constructing the ModelField — catch PydanticSchemaGenerationError.
-    let model_field_cls = py
-        .import("_fasterapi")?
+    let model_field_cls = crate::import_core(py)?
         .getattr("compat")?
         .getattr("ModelField")?;
     let kwargs = PyDict::new(py);
@@ -141,7 +140,7 @@ fn create_model_field(
             let pydantic = py.import("pydantic")?;
             if let Ok(pydantic_err_cls) = pydantic.getattr("PydanticSchemaGenerationError") {
                 if err.is_instance(py, &pydantic_err_cls) {
-                    let exc_cls = py.import("_fasterapi")?.getattr("FastAPIError")?;
+                    let exc_cls = crate::import_core(py)?.getattr("FastAPIError")?;
                     return Err(PyErr::from_value(exc_cls.call1((INVALID_ARGS_MESSAGE,))?));
                 }
             }
@@ -253,7 +252,7 @@ fn get_value_or_default<'py>(
     first_item: &Bound<'py, PyAny>,
     extra_items: &Bound<'py, PyAny>,
 ) -> PyResult<Py<PyAny>> {
-    let dp_cls = py.import("_fasterapi")?.getattr("DefaultPlaceholder")?;
+    let dp_cls = crate::import_core(py)?.getattr("DefaultPlaceholder")?;
 
     if !first_item.is_instance(&dp_cls)? {
         return Ok(first_item.clone().unbind());

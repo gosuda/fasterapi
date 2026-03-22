@@ -1,7 +1,13 @@
 from __future__ import annotations
 
-from .._vendor import export_symbols
+
+def get_authorization_scheme_param(
+    authorization_header_value: str | None,
+) -> tuple[str, str]:
+    if not authorization_header_value:
+        return "", ""
+    scheme, _, param = authorization_header_value.partition(" ")
+    return scheme, param.strip()
+
 
 __all__ = ["get_authorization_scheme_param"]
-
-globals().update(export_symbols("fasterapi._core.security", "fastapi.security.utils", __all__))

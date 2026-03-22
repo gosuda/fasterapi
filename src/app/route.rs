@@ -35,7 +35,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 # --- DI ---
 try:
-    from fastapi.di import (
+    from fasterapi._core.di import (
         get_dependant,
         get_flat_dependant,
         get_body_field,
@@ -43,7 +43,7 @@ try:
         _should_embed_body_fields,
     )
 except ImportError:
-    from fastapi.dependencies.utils import (
+    from fasterapi.dependencies.utils import (
         get_dependant,
         get_flat_dependant,
         get_body_field,
@@ -57,14 +57,14 @@ except ImportError:
 # Our Rust solve_dependencies is a simpler variant; use the vendored one
 # until the full interface is ported.
 try:
-    from fastapi.dependencies.utils import (
+    from fasterapi.dependencies.utils import (
         solve_dependencies,
         get_parameterless_sub_dependant,
         get_stream_item_type,
     )
 except ImportError:
     try:
-        from fastapi.dependencies.utils import (
+        from fasterapi.dependencies.utils import (
             solve_dependencies,
             get_parameterless_sub_dependant,
             get_stream_item_type,
@@ -76,19 +76,19 @@ except ImportError:
 
 # --- Compat ---
 try:
-    from fastapi.compat import ModelField, Undefined, lenient_issubclass
+    from fasterapi._compat import ModelField, Undefined, lenient_issubclass
 except ImportError:
-    from fastapi._compat import ModelField, Undefined, lenient_issubclass
+    from fasterapi._compat import ModelField, Undefined, lenient_issubclass
 
 # --- Utils ---
 try:
-    from fastapi.utils import (
+    from fasterapi.utils import (
         is_body_allowed_for_status_code,
         create_model_field,
         generate_unique_id,
     )
 except ImportError:
-    from fastapi.utils import (
+    from fasterapi.utils import (
         is_body_allowed_for_status_code,
         create_model_field,
         generate_unique_id,
@@ -96,13 +96,13 @@ except ImportError:
 
 # --- Encoders ---
 try:
-    from fastapi.encoders import jsonable_encoder
+    from fasterapi.encoders import jsonable_encoder
 except ImportError:
-    from fastapi.encoders import jsonable_encoder
+    from fasterapi.encoders import jsonable_encoder
 
 # --- Exceptions ---
 try:
-    from fastapi._core import (
+    from fasterapi._core import (
         RequestValidationError,
         ResponseValidationError,
         WebSocketRequestValidationError,
@@ -110,7 +110,7 @@ try:
         HTTPException,
     )
 except ImportError:
-    from fastapi.exceptions import (
+    from fasterapi.exceptions import (
         RequestValidationError,
         ResponseValidationError,
         WebSocketRequestValidationError,
@@ -140,21 +140,21 @@ except Exception:
     _RUST_RESPONSE_TYPES = ()
 
 try:
-    from fastapi import params
+    from fasterapi import params
 except ImportError:
-    from fastapi import params
+    from fasterapi import params
 
 try:
-    from fastapi.datastructures import Default, DefaultPlaceholder
+    from fasterapi.datastructures import Default, DefaultPlaceholder
 except ImportError:
-    from fastapi.datastructures import Default, DefaultPlaceholder
+    from fasterapi.datastructures import Default, DefaultPlaceholder
 
 # EndpointContext: a TypedDict for error messages
 try:
-    from fastapi.exceptions import EndpointContext
+    from fasterapi.exceptions import EndpointContext
 except ImportError:
     try:
-        from fastapi.exceptions import EndpointContext
+        from fasterapi.exceptions import EndpointContext
     except ImportError:
         EndpointContext = dict
 
@@ -980,7 +980,7 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(websocket_session_wrapper, &m)?)?;
 
     // Expose the Python-side classes via the helper module so they can be
-    // imported as ``from fastapi.app.route import APIRoute``.
+    // imported as ``from fasterapi._core.app.route import APIRoute``.
     let helper = load_route_helper(py)?;
     m.add("APIRoute", helper.getattr("APIRoute")?)?;
     m.add("APIWebSocketRoute", helper.getattr("APIWebSocketRoute")?)?;

@@ -3,16 +3,20 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fasterapi._core.utils import (  # type: ignore[import]
-        is_body_allowed_for_status_code as is_body_allowed_for_status_code,
-        generate_unique_id as generate_unique_id,
-        deep_dict_update as deep_dict_update,
-        get_value_or_default as get_value_or_default,
-        create_model_field as create_model_field,
-    )
-    from fasterapi._core.utils import (  # type: ignore[import]
-        get_path_param_names as get_path_param_names,
-    )
+    import sys as _sys
+
+    _core = _sys.modules.get("fasterapi._core")
+    if _core is None:
+        raise ImportError("_core not loaded yet")
+    _utils_mod = getattr(_core, "utils", None)
+    if _utils_mod is None:
+        raise ImportError("_core.utils not available yet")
+    is_body_allowed_for_status_code = _utils_mod.is_body_allowed_for_status_code
+    generate_unique_id = _utils_mod.generate_unique_id
+    deep_dict_update = _utils_mod.deep_dict_update
+    get_value_or_default = _utils_mod.get_value_or_default
+    create_model_field = _utils_mod.create_model_field
+    get_path_param_names = _utils_mod.get_path_param_names
 
     import re
 

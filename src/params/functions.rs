@@ -4,8 +4,8 @@
 //! mirroring FastAPI's `param_functions.py`. Python users call `Path()`,
 //! `Query()`, etc. — these return instances of the respective param classes.
 
-use pyo3::prelude::*;
 use pyo3::PyClassInitializer;
+use pyo3::prelude::*;
 
 use super::body::{Body, File, Form};
 use super::depends::{Depends, Security};
@@ -22,25 +22,25 @@ macro_rules! simple_param_factory {
     ($rust_fn:ident, $py_name:literal, $cls:ident, $variant:expr) => {
         #[pyfunction(name = $py_name)]
         #[pyo3(signature = (
-            default = None,
-            *,
-            alias = None,
-            title = None,
-            description = None,
-            gt = None,
-            ge = None,
-            lt = None,
-            le = None,
-            min_length = None,
-            max_length = None,
-            pattern = None,
-            discriminator = None,
-            examples = None,
-            openapi_examples = None,
-            deprecated = None,
-            include_in_schema = true,
-            json_schema_extra = None,
-        ))]
+                    default = None,
+                    *,
+                    alias = None,
+                    title = None,
+                    description = None,
+                    gt = None,
+                    ge = None,
+                    lt = None,
+                    le = None,
+                    min_length = None,
+                    max_length = None,
+                    pattern = None,
+                    discriminator = None,
+                    examples = None,
+                    openapi_examples = None,
+                    deprecated = None,
+                    include_in_schema = true,
+                    json_schema_extra = None,
+                ))]
         #[allow(clippy::too_many_arguments)]
         fn $rust_fn(
             py: Python<'_>,
@@ -161,7 +161,15 @@ fn create_header(
         include_in_schema,
         json_schema_extra,
     );
-    Py::new(py, (Header { convert_underscores }, parent))
+    Py::new(
+        py,
+        (
+            Header {
+                convert_underscores,
+            },
+            parent,
+        ),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -404,7 +412,14 @@ fn create_depends(
     dependency: Option<Py<PyAny>>,
     use_cache: bool,
 ) -> PyResult<Py<Depends>> {
-    Py::new(py, Depends { dependency, use_cache, scope: None })
+    Py::new(
+        py,
+        Depends {
+            dependency,
+            use_cache,
+            scope: None,
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +434,11 @@ fn create_security(
     scopes: Option<Vec<String>>,
     use_cache: bool,
 ) -> PyResult<Py<Security>> {
-    let parent = Depends { dependency, use_cache, scope: None };
+    let parent = Depends {
+        dependency,
+        use_cache,
+        scope: None,
+    };
     Py::new(py, (Security { scopes }, parent))
 }
 

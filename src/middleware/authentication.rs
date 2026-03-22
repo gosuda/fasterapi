@@ -332,7 +332,7 @@ async def send(message):
     fn authentication_middleware_sets_scope_auth_and_user() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals
@@ -399,7 +399,7 @@ async def app(scope, receive, send):
     fn authentication_middleware_defaults_to_unauthenticated_user() {
         Python::initialize();
         Python::attach(|py| {
-            let fasterapi = py.import("_fasterapi").unwrap();
+            let fasterapi = crate::import_core(py).unwrap();
             let middleware_mod = fasterapi.getattr("middleware").unwrap();
             let globals = PyDict::new(py);
             globals

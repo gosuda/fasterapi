@@ -225,7 +225,7 @@ async fn upload_from_multipart_field(field: &mut multer::Field<'_>) -> PyResult<
             kwargs.set_item("filename", name)?;
         }
 
-        let fasterapi = py.import("_fasterapi")?;
+        let fasterapi = crate::import_core(py)?;
         let upload = fasterapi
             .getattr("UploadFile")?
             .call((file_obj.bind(py),), Some(&kwargs))?

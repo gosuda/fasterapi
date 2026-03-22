@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from ._vendor import export_symbols
+from starlette.websockets import WebSocket as WebSocket
+from starlette.websockets import WebSocketDisconnect as WebSocketDisconnect
+from starlette.websockets import WebSocketState as WebSocketState
 
 __all__ = ["WebSocket", "WebSocketDisconnect", "WebSocketState"]
-
-# Use starlette types for user-facing annotations (DI system recognizes them).
-globals().update(export_symbols("starlette.websockets", "fastapi.websockets", __all__))
