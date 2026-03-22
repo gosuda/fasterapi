@@ -15,4 +15,7 @@ __all__ = [
     "WebSocketRequestValidationError",
 ]
 
-globals().update(export_symbols("fasterapi._core", "fastapi.exceptions", __all__))
+# Use vendored FastAPI exceptions as primary — they accept keyword args
+# (extends starlette exceptions). Our Rust exceptions are positional-only
+# due to PyO3's pyclass(extends=PyException) limitation.
+globals().update(export_symbols("fastapi.exceptions", "fasterapi._core", __all__))

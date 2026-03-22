@@ -9,4 +9,5 @@ __all__ = [
     "swagger_ui_default_parameters",
 ]
 
-globals().update(export_symbols("fasterapi._core.openapi", "fastapi.openapi.docs", __all__))
+# Use vendored FastAPI docs (returns HTMLResponse, not str).
+globals().update(export_symbols("fastapi.openapi.docs", "fasterapi._core.openapi", __all__))
