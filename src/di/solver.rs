@@ -74,61 +74,87 @@ def _cache_key(dependant):
     return (id(dependant.call), dependant.name, scopes)
 
 
-async def _call_dependency(dependant, values):
+async def _call_dependency(dependant, values, cleanup_stack=None):
+    from contextlib import asynccontextmanager, contextmanager
     result = dependant.call(**values) if dependant.call is not None else None
-    if inspect.isgenerator(result) or inspect.isasyncgen(result):
-        raise NotImplementedError("yield-based dependencies are not supported yet")
+    if inspect.isgenerator(result):
+        # Wrap sync generator: yield first value, schedule cleanup via stack.
+        # contextmanager expects exactly one yield, which matches FastAPI's
+        # convention of yielding exactly once from a dependency generator.
+        cm = contextmanager(dependant.call)(**values)
+        if cleanup_stack is not None:
+            @asynccontextmanager
+            async def _wrap_sync_cm(cm):
+                try:
+                    yield cm.__enter__()
+                except Exception:
+                    if not cm.__exit__(*__import__('sys').exc_info()):
+                        raise
+                else:
+                    cm.__exit__(None, None, None)
+            return await cleanup_stack.enter_async_context(_wrap_sync_cm(cm))
+        else:
+            return cm.__enter__()
+    if inspect.isasyncgen(result):
+        cm = asynccontextmanager(dependant.call)(**values)
+        if cleanup_stack is not None:
+            return await cleanup_stack.enter_async_context(cm)
+        else:
+            return await cm.__aenter__()
     if inspect.isawaitable(result):
         return await result
     return result
 
 
 async def solve_dependencies_impl(request, dependant, body=None, dependency_cache=None):
+    from contextlib import AsyncExitStack
     if dependency_cache is None:
         dependency_cache = {}
 
-    values = {}
-    resolved_body = body
-    if dependant.body_params:
-        resolved_body = await _resolve_body(request, body)
+    cleanup_stack = AsyncExitStack()
+    async with cleanup_stack:
+        values = {}
+        resolved_body = body
+        if dependant.body_params:
+            resolved_body = await _resolve_body(request, body)
 
-    for sub_dependant in dependant.dependencies:
-        sub_values = await solve_dependencies_impl(
-            request,
-            sub_dependant,
-            body=resolved_body,
-            dependency_cache=dependency_cache,
-        )
-        cache_key = _cache_key(sub_dependant)
-        if sub_dependant.use_cache and cache_key in dependency_cache:
-            solved = dependency_cache[cache_key]
-        else:
-            solved = await _call_dependency(sub_dependant, sub_values)
-            if sub_dependant.use_cache:
-                dependency_cache[cache_key] = solved
-        if sub_dependant.name is not None:
-            values[sub_dependant.name] = solved
+        for sub_dependant in dependant.dependencies:
+            sub_values = await solve_dependencies_impl(
+                request,
+                sub_dependant,
+                body=resolved_body,
+                dependency_cache=dependency_cache,
+            )
+            cache_key = _cache_key(sub_dependant)
+            if sub_dependant.use_cache and cache_key in dependency_cache:
+                solved = dependency_cache[cache_key]
+            else:
+                solved = await _call_dependency(sub_dependant, sub_values, cleanup_stack)
+                if sub_dependant.use_cache:
+                    dependency_cache[cache_key] = solved
+            if sub_dependant.name is not None:
+                values[sub_dependant.name] = solved
 
-    for field in dependant.path_params:
-        raw = _lookup_value(request.path_params, field["alias"], field["annotation"])
-        values[field["name"]] = _validate_field(field, raw)
-    for field in dependant.query_params:
-        raw = _lookup_value(request.query_params, field["alias"], field["annotation"])
-        values[field["name"]] = _validate_field(field, raw)
-    for field in dependant.header_params:
-        raw = _lookup_value(request.headers, field["alias"], field["annotation"])
-        values[field["name"]] = _validate_field(field, raw)
-    for field in dependant.cookie_params:
-        raw = _lookup_value(request.cookies, field["alias"], field["annotation"])
-        values[field["name"]] = _validate_field(field, raw)
-    for field in dependant.body_params:
-        if isinstance(resolved_body, dict):
-            raw = resolved_body.get(field["alias"])
-        else:
-            raw = resolved_body
-        values[field["name"]] = _validate_field(field, raw)
+        for field in dependant.path_params:
+            raw = _lookup_value(request.path_params, field["alias"], field["annotation"])
+            values[field["name"]] = _validate_field(field, raw)
+        for field in dependant.query_params:
+            raw = _lookup_value(request.query_params, field["alias"], field["annotation"])
+            values[field["name"]] = _validate_field(field, raw)
+        for field in dependant.header_params:
+            raw = _lookup_value(request.headers, field["alias"], field["annotation"])
+            values[field["name"]] = _validate_field(field, raw)
+        for field in dependant.cookie_params:
+            raw = _lookup_value(request.cookies, field["alias"], field["annotation"])
+            values[field["name"]] = _validate_field(field, raw)
+        for field in dependant.body_params:
+            if isinstance(resolved_body, dict):
+                raw = resolved_body.get(field["alias"])
+            else:
+                raw = resolved_body
+            values[field["name"]] = _validate_field(field, raw)
 
-    return values
+        return values
 "#;
 
 fn py_none(py: Python<'_>) -> Py<PyAny> {
@@ -663,12 +689,304 @@ fn solve_dependencies(
     })
 }
 
+// ---------------------------------------------------------------------------
+// get_flat_dependant — recursively flatten a Dependant's dependency tree
+// ---------------------------------------------------------------------------
+
+#[pyfunction]
+#[pyo3(signature = (dependant, *, skip_repeats=false))]
+fn get_flat_dependant(
+    py: Python<'_>,
+    dependant: &Bound<'_, Dependant>,
+    skip_repeats: bool,
+) -> PyResult<Dependant> {
+    // Track visited callables by Python id to guard against cycles.
+    let visited = PyList::empty(py);
+    get_flat_dependant_inner(py, dependant, skip_repeats, &visited)
+}
+
+fn get_flat_dependant_inner(
+    py: Python<'_>,
+    dependant: &Bound<'_, Dependant>,
+    skip_repeats: bool,
+    visited: &Bound<'_, PyList>,
+) -> PyResult<Dependant> {
+    let d = dependant.borrow();
+
+    // Record this node's identity so we can skip it on re-encounter.
+    let cache_key = dependant_cache_key(py, &d)?;
+    visited.append(&cache_key)?;
+
+    let mut flat = Dependant::new(
+        d.path.clone(),
+        d.call.as_ref().map(|c| c.clone_ref(py)),
+        d.name.clone(),
+        d.security_scopes.clone(),
+        d.use_cache,
+    );
+    // Copy own params (clone each Py reference).
+    flat.path_params = d.path_params.iter().map(|p| p.clone_ref(py)).collect();
+    flat.query_params = d.query_params.iter().map(|p| p.clone_ref(py)).collect();
+    flat.header_params = d.header_params.iter().map(|p| p.clone_ref(py)).collect();
+    flat.cookie_params = d.cookie_params.iter().map(|p| p.clone_ref(py)).collect();
+    flat.body_params = d.body_params.iter().map(|p| p.clone_ref(py)).collect();
+
+    for sub_dep_py in &d.dependencies {
+        let sub_dep = sub_dep_py.bind(py);
+        if skip_repeats {
+            let sub_key = dependant_cache_key(py, &sub_dep.borrow())?;
+            if visited.contains(&sub_key)? {
+                continue;
+            }
+        }
+        let flat_sub = get_flat_dependant_inner(py, sub_dep, skip_repeats, visited)?;
+        // Merge sub's params into flat.
+        flat.path_params.extend(flat_sub.path_params.iter().map(|p| p.clone_ref(py)));
+        flat.query_params.extend(flat_sub.query_params.iter().map(|p| p.clone_ref(py)));
+        flat.header_params.extend(flat_sub.header_params.iter().map(|p| p.clone_ref(py)));
+        flat.cookie_params.extend(flat_sub.cookie_params.iter().map(|p| p.clone_ref(py)));
+        flat.body_params.extend(flat_sub.body_params.iter().map(|p| p.clone_ref(py)));
+    }
+
+    Ok(flat)
+}
+
+/// Build a hashable cache key for cycle detection: `(id(call), name, scopes)`.
+fn dependant_cache_key(py: Python<'_>, d: &Dependant) -> PyResult<Py<PyAny>> {
+    let call_id: Py<PyAny> = match &d.call {
+        Some(call) => {
+            let builtins = py.import("builtins")?;
+            builtins.call_method1("id", (call.bind(py),))?.unbind()
+        }
+        None => py.None(),
+    };
+    let name: Py<PyAny> = match &d.name {
+        Some(n) => n.into_pyobject(py)?.into_any().unbind(),
+        None => py.None(),
+    };
+    let scopes = match &d.security_scopes {
+        Some(s) => PyTuple::new(py, s)?.into_any().unbind(),
+        None => PyTuple::empty(py).into_any().unbind(),
+    };
+    Ok(PyTuple::new(py, [call_id.bind(py), name.bind(py), scopes.bind(py)])?.into_any().unbind())
+}
+
+// ---------------------------------------------------------------------------
+// get_flat_params — flat dependant → combined param list
+// ---------------------------------------------------------------------------
+
+#[pyfunction]
+fn get_flat_params(py: Python<'_>, dependant: &Bound<'_, Dependant>) -> PyResult<Py<PyAny>> {
+    let flat = get_flat_dependant(py, dependant, true)?;
+    let result = PyList::empty(py);
+    for p in &flat.path_params {
+        result.append(p.bind(py))?;
+    }
+    for p in &flat.query_params {
+        result.append(p.bind(py))?;
+    }
+    for p in &flat.header_params {
+        result.append(p.bind(py))?;
+    }
+    for p in &flat.cookie_params {
+        result.append(p.bind(py))?;
+    }
+    for p in &flat.body_params {
+        result.append(p.bind(py))?;
+    }
+    Ok(result.into_any().unbind())
+}
+
+// ---------------------------------------------------------------------------
+// _should_embed_body_fields
+// ---------------------------------------------------------------------------
+
+#[pyfunction]
+fn _should_embed_body_fields(py: Python<'_>, fields: &Bound<'_, PyList>) -> PyResult<bool> {
+    if fields.is_empty() {
+        return Ok(false);
+    }
+
+    // Collect unique field names — multiple deps may share the same field.
+    let name_set = PyList::empty(py);
+    for field_any in fields.try_iter()? {
+        let field_any = field_any?;
+        let name = field_any.getattr("name")?;
+        if !name_set.contains(&name)? {
+            name_set.append(&name)?;
+        }
+    }
+    if name_set.len() > 1 {
+        return Ok(true);
+    }
+
+    let first_field = fields.get_item(0)?;
+    let field_info = first_field.getattr("field_info")?;
+
+    // If it explicitly specifies embed=True, it must be embedded.
+    if let Ok(embed) = field_info.getattr("embed") {
+        if embed.extract::<bool>().unwrap_or(false) {
+            return Ok(true);
+        }
+    }
+
+    // If it's a Form (not a BaseModel or union of BaseModels), embed.
+    let params_mod = py.import("_fasterapi")?.getattr("params")?;
+    let form_cls = params_mod.getattr("Form")?;
+    let builtins = py.import("builtins")?;
+    let isinstance = builtins.getattr("isinstance")?;
+    if isinstance.call1((&field_info, &form_cls))?.extract::<bool>()? {
+        let annotation = field_info.getattr("annotation")?;
+        let pydantic = py.import("pydantic")?;
+        let base_model = pydantic.getattr("BaseModel")?;
+        let shared = py.import("_fasterapi")?.getattr("compat")?;
+        let lenient_issubclass = shared.getattr("lenient_issubclass")?;
+        let is_base = lenient_issubclass.call1((&annotation, &base_model))?;
+        if !is_base.extract::<bool>()? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+// ---------------------------------------------------------------------------
+// get_body_field — compute the single body field from body_params
+// ---------------------------------------------------------------------------
+
+#[pyfunction]
+#[pyo3(signature = (*, flat_dependant, name, embed_body_fields))]
+fn get_body_field(
+    py: Python<'_>,
+    flat_dependant: &Bound<'_, Dependant>,
+    name: &str,
+    embed_body_fields: bool,
+) -> PyResult<Py<PyAny>> {
+    let d = flat_dependant.borrow();
+    if d.body_params.is_empty() {
+        return Ok(py.None());
+    }
+
+    if !embed_body_fields {
+        return Ok(d.body_params[0].clone_ref(py));
+    }
+
+    // Create a composite body model.
+    let model_name = format!("Body_{name}");
+    let body_params_list = PyList::new(py, d.body_params.iter().map(|p| p.bind(py)))?;
+
+    let compat = py.import("_fasterapi")?.getattr("compat")?;
+    let create_body_model = compat.getattr("create_body_model")?;
+    let body_model = create_body_model.call(
+        (),
+        Some(
+            &[("fields", body_params_list.as_any()), ("model_name", model_name.into_pyobject(py)?.into_any().as_any())]
+                .into_py_dict(py)?,
+        ),
+    )?;
+
+    // Determine if any body param is required.
+    let mut required = false;
+    for p in &d.body_params {
+        let fi = p.bind(py).getattr("field_info")?;
+        if fi.call_method0("is_required")?.extract::<bool>()? {
+            required = true;
+            break;
+        }
+    }
+
+    // Determine field info class: File > Form > Body.
+    let params_mod = py.import("_fasterapi")?.getattr("params")?;
+    let file_cls = params_mod.getattr("File")?;
+    let form_cls = params_mod.getattr("Form")?;
+    let body_cls = params_mod.getattr("Body")?;
+    let builtins = py.import("builtins")?;
+    let isinstance = builtins.getattr("isinstance")?;
+
+    let mut has_file = false;
+    let mut has_form = false;
+    for p in &d.body_params {
+        let fi = p.bind(py).getattr("field_info")?;
+        if isinstance.call1((&fi, &file_cls))?.extract::<bool>()? {
+            has_file = true;
+            break;
+        }
+        if isinstance.call1((&fi, &form_cls))?.extract::<bool>()? {
+            has_form = true;
+        }
+    }
+
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("annotation", &body_model)?;
+    kwargs.set_item("alias", "body")?;
+    if !required {
+        kwargs.set_item("default", py.None())?;
+    }
+
+    let field_info_instance = if has_file {
+        file_cls.call((), Some(&kwargs))?
+    } else if has_form {
+        form_cls.call((), Some(&kwargs))?
+    } else {
+        // For Body, check if all body params share the same media_type.
+        let mut media_types: Vec<String> = Vec::new();
+        for p in &d.body_params {
+            let fi = p.bind(py).getattr("field_info")?;
+            if isinstance.call1((&fi, &body_cls))?.extract::<bool>()? {
+                if let Ok(mt) = fi.getattr("media_type") {
+                    if let Ok(s) = mt.extract::<String>() {
+                        media_types.push(s);
+                    }
+                }
+            }
+        }
+        let unique: HashSet<&str> = media_types.iter().map(String::as_str).collect();
+        if unique.len() == 1 {
+            kwargs.set_item("media_type", media_types[0].as_str())?;
+        }
+        body_cls.call((), Some(&kwargs))?
+    };
+
+    let utils_mod = py.import("_fasterapi")?.getattr("utils")?;
+    let create_mf = utils_mod.getattr("create_model_field")?;
+    let mf_kwargs = PyDict::new(py);
+    mf_kwargs.set_item("name", "body")?;
+    mf_kwargs.set_item("type_", &body_model)?;
+    mf_kwargs.set_item("alias", "body")?;
+    mf_kwargs.set_item("field_info", &field_info_instance)?;
+    let result = create_mf.call((), Some(&mf_kwargs))?;
+    Ok(result.unbind())
+}
+
+// ---------------------------------------------------------------------------
+// get_typed_return_annotation
+// ---------------------------------------------------------------------------
+
+#[pyfunction]
+fn get_typed_return_annotation(py: Python<'_>, call: Py<PyAny>) -> PyResult<Py<PyAny>> {
+    let inspect = py.import("inspect")?;
+    let signature = inspect.call_method1("signature", (call.bind(py),))?;
+    let annotation = signature.getattr("return_annotation")?;
+
+    if annotation.is(&inspect.getattr("Signature")?.getattr("empty")?) {
+        return Ok(py.None());
+    }
+
+    let globalns = get_typed_globalns(py, call.bind(py))?;
+    get_typed_annotation(py, annotation.unbind(), globalns.unbind())
+}
+
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(get_typed_annotation, m)?)?;
     m.add_function(wrap_pyfunction!(get_typed_signature, m)?)?;
     m.add_function(wrap_pyfunction!(get_dependant, m)?)?;
     m.add_function(wrap_pyfunction!(get_param_sub_dependant, m)?)?;
     m.add_function(wrap_pyfunction!(solve_dependencies, m)?)?;
+    m.add_function(wrap_pyfunction!(get_flat_dependant, m)?)?;
+    m.add_function(wrap_pyfunction!(get_flat_params, m)?)?;
+    m.add_function(wrap_pyfunction!(_should_embed_body_fields, m)?)?;
+    m.add_function(wrap_pyfunction!(get_body_field, m)?)?;
+    m.add_function(wrap_pyfunction!(get_typed_return_annotation, m)?)?;
     Ok(())
 }
 
