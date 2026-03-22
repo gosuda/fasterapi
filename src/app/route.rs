@@ -1,0 +1,985 @@
+#![allow(clippy::too_many_arguments)]
+
+use std::ffi::CString;
+
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyModule};
+
+// ---------------------------------------------------------------------------
+// Embedded Python helper
+//
+// This module implements the core request handling pipeline for FasterAPI
+// routes.  It closely follows fastapi/routing.py but imports from our
+// _core modules where available, falling back to vendored fastapi for
+// functions not yet ported to Rust.
+//
+// Key functions:
+//   get_request_handler  — builds the async `app(request)` callable
+//   get_websocket_app    — builds the async `app(websocket)` callable
+//   serialize_response   — validates & serializes endpoint return values
+//   run_endpoint_function— dispatches sync/async endpoints
+//   request_response     — wraps an async handler into an ASGI app
+//   websocket_session    — wraps a WebSocket handler into an ASGI app
+//   APIRoute             — route descriptor with DI pre-computation
+//   APIWebSocketRoute    — WebSocket route descriptor
+// ---------------------------------------------------------------------------
+
+const ROUTE_HELPER: &str = r#"
+import email.message
+import inspect
+import json
+import traceback
+from contextlib import AsyncExitStack, asynccontextmanager
+
+# ── Imports: prefer _core, fall back to vendored fastapi ─────────────
+
+# --- DI ---
+try:
+    from fasterapi._core.di import (
+        get_dependant,
+        get_flat_dependant,
+        get_body_field,
+        get_typed_return_annotation,
+        _should_embed_body_fields,
+    )
+except ImportError:
+    from fastapi.dependencies.utils import (
+        get_dependant,
+        get_flat_dependant,
+        get_body_field,
+        get_typed_return_annotation,
+        _should_embed_body_fields,
+    )
+
+# solve_dependencies and get_parameterless_sub_dependant: the vendored
+# version returns a richer SolvedDependency object (with .errors,
+# .background_tasks, .response) that the routing pipeline relies on.
+# Our Rust solve_dependencies is a simpler variant; use the vendored one
+# until the full interface is ported.
+try:
+    from fastapi.dependencies.utils import (
+        solve_dependencies,
+        get_parameterless_sub_dependant,
+        get_stream_item_type,
+    )
+except ImportError:
+    solve_dependencies = None
+    get_parameterless_sub_dependant = None
+    get_stream_item_type = None
+
+# --- Compat ---
+try:
+    from fasterapi._core.compat import ModelField, Undefined, lenient_issubclass
+except ImportError:
+    from fastapi._compat import ModelField, Undefined, lenient_issubclass
+
+# --- Utils ---
+try:
+    from fasterapi._core.utils import (
+        is_body_allowed_for_status_code,
+        create_model_field,
+        generate_unique_id,
+    )
+except ImportError:
+    from fastapi.utils import (
+        is_body_allowed_for_status_code,
+        create_model_field,
+        generate_unique_id,
+    )
+
+# --- Encoders ---
+try:
+    from fasterapi._core.encoders import jsonable_encoder
+except ImportError:
+    from fastapi.encoders import jsonable_encoder
+
+# --- Exceptions ---
+try:
+    from fasterapi._core import (
+        RequestValidationError,
+        ResponseValidationError,
+        WebSocketRequestValidationError,
+        FastAPIError,
+        HTTPException,
+    )
+except ImportError:
+    from fastapi.exceptions import (
+        RequestValidationError,
+        ResponseValidationError,
+        WebSocketRequestValidationError,
+        FastAPIError,
+        HTTPException,
+    )
+
+# --- Types from starlette / fastapi ---
+from starlette.requests import Request
+from starlette.responses import Response, JSONResponse
+from starlette.websockets import WebSocket
+from starlette.concurrency import run_in_threadpool
+from starlette.routing import compile_path, get_name, Match
+from starlette._exception_handler import wrap_app_handling_exceptions
+from starlette import routing as starlette_routing
+
+from fastapi import params
+from fastapi.datastructures import Default, DefaultPlaceholder
+
+# EndpointContext: a TypedDict for error messages
+try:
+    from fastapi.exceptions import EndpointContext
+except ImportError:
+    EndpointContext = dict
+
+
+# ── Endpoint context extraction (cached) ──────────────────────────────
+
+_endpoint_context_cache = {}
+
+def _extract_endpoint_context(func):
+    func_id = id(func)
+    if func_id in _endpoint_context_cache:
+        return _endpoint_context_cache[func_id]
+    try:
+        ctx = {}
+        source_file = inspect.getsourcefile(func)
+        if source_file is not None:
+            ctx["file"] = source_file
+        line_number = inspect.getsourcelines(func)[1]
+        if line_number is not None:
+            ctx["line"] = line_number
+        func_name = getattr(func, "__name__", None)
+        if func_name is not None:
+            ctx["function"] = func_name
+    except Exception:
+        ctx = {}
+    _endpoint_context_cache[func_id] = ctx
+    return ctx
+
+
+# ── Response helpers ──────────────────────────────────────────────────
+
+async def serialize_response(
+    *,
+    field=None,
+    response_content,
+    include=None,
+    exclude=None,
+    by_alias=True,
+    exclude_unset=False,
+    exclude_defaults=False,
+    exclude_none=False,
+    is_coroutine=True,
+    endpoint_ctx=None,
+    dump_json=False,
+):
+    if field:
+        if is_coroutine:
+            value, errors = field.validate(response_content, {}, loc=("response",))
+        else:
+            value, errors = await run_in_threadpool(
+                field.validate, response_content, {}, loc=("response",)
+            )
+        if errors:
+            ctx = endpoint_ctx or {}
+            raise ResponseValidationError(
+                errors=errors,
+                body=response_content,
+                endpoint_ctx=ctx,
+            )
+        serializer = field.serialize_json if dump_json else field.serialize
+        return serializer(
+            value,
+            include=include,
+            exclude=exclude,
+            by_alias=by_alias,
+            exclude_unset=exclude_unset,
+            exclude_defaults=exclude_defaults,
+            exclude_none=exclude_none,
+        )
+    else:
+        return jsonable_encoder(response_content)
+
+
+async def run_endpoint_function(*, dependant, values, is_coroutine):
+    assert dependant.call is not None, "dependant.call must be a function"
+    if is_coroutine:
+        return await dependant.call(**values)
+    else:
+        return await run_in_threadpool(dependant.call, **values)
+
+
+def _build_response_args(*, status_code, solved_result):
+    response_args = {"background": solved_result.background_tasks}
+    current_status_code = (
+        status_code if status_code else solved_result.response.status_code
+    )
+    if current_status_code is not None:
+        response_args["status_code"] = current_status_code
+    if solved_result.response.status_code:
+        response_args["status_code"] = solved_result.response.status_code
+    return response_args
+
+
+# ── request_response / websocket_session ASGI wrappers ────────────────
+#
+# These are modified copies of starlette's wrappers that add the
+# FastAPI-specific exit stacks to the ASGI scope.
+
+def _is_async_callable(func):
+    while isinstance(func, __import__("functools").partial):
+        func = func.func
+    if inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func):
+        return True
+    call_method = getattr(func, "__call__", None)
+    return inspect.iscoroutinefunction(call_method)
+
+
+def request_response(func):
+    import functools
+
+    f = (
+        func
+        if _is_async_callable(func)
+        else functools.partial(run_in_threadpool, func)
+    )
+
+    async def app(scope, receive, send):
+        request = Request(scope, receive, send)
+
+        async def inner(scope, receive, send):
+            response_awaited = False
+            async with AsyncExitStack() as request_stack:
+                scope["fastapi_inner_astack"] = request_stack
+                async with AsyncExitStack() as function_stack:
+                    scope["fastapi_function_astack"] = function_stack
+                    response = await f(request)
+                await response(scope, receive, send)
+                response_awaited = True
+            if not response_awaited:
+                raise FastAPIError(
+                    "Response not awaited. There's a high chance that the "
+                    "application code is raising an exception and a dependency "
+                    "with yield has a block with a bare except, or a block "
+                    "with except Exception, and is not raising the exception "
+                    "again."
+                )
+
+        await wrap_app_handling_exceptions(inner, request)(scope, receive, send)
+
+    return app
+
+
+def websocket_session(func):
+    async def app(scope, receive, send):
+        session = WebSocket(scope, receive=receive, send=send)
+
+        async def inner(scope, receive, send):
+            async with AsyncExitStack() as request_stack:
+                scope["fastapi_inner_astack"] = request_stack
+                async with AsyncExitStack() as function_stack:
+                    scope["fastapi_function_astack"] = function_stack
+                    await func(session)
+
+        await wrap_app_handling_exceptions(inner, session)(scope, receive, send)
+
+    return app
+
+
+# ── get_request_handler ───────────────────────────────────────────────
+
+def get_request_handler(
+    dependant,
+    body_field=None,
+    status_code=None,
+    response_class=None,
+    response_field=None,
+    response_model_include=None,
+    response_model_exclude=None,
+    response_model_by_alias=True,
+    response_model_exclude_unset=False,
+    response_model_exclude_defaults=False,
+    response_model_exclude_none=False,
+    dependency_overrides_provider=None,
+    embed_body_fields=False,
+    strict_content_type=True,
+):
+    """Build an async callable ``app(request) -> Response``.
+
+    This is the core request-handling pipeline: read body, solve
+    dependencies, call the endpoint, serialize/validate the response.
+    """
+    assert dependant.call is not None, "dependant.call must be a function"
+    is_coroutine = dependant.is_coroutine_callable
+    is_body_form = body_field and isinstance(body_field.field_info, params.Form)
+
+    # Resolve DefaultPlaceholder for response_class
+    if isinstance(response_class, DefaultPlaceholder):
+        actual_response_class = response_class.value
+    elif response_class is None:
+        actual_response_class = JSONResponse
+    else:
+        actual_response_class = response_class
+
+    # Resolve DefaultPlaceholder for strict_content_type
+    if isinstance(strict_content_type, DefaultPlaceholder):
+        actual_strict_content_type = strict_content_type.value
+    else:
+        actual_strict_content_type = strict_content_type
+
+    async def app(request):
+        response = None
+        # Middleware exit stack for file cleanup
+        file_stack = request.scope.get("fastapi_middleware_astack")
+        if not isinstance(file_stack, AsyncExitStack):
+            # Create a local one if not provided (e.g. testing without middleware)
+            file_stack = AsyncExitStack()
+
+        endpoint_ctx = (
+            _extract_endpoint_context(dependant.call)
+            if dependant.call
+            else {}
+        )
+
+        if dependant.path:
+            mount_path = request.scope.get("root_path", "").rstrip("/")
+            endpoint_ctx["path"] = f"{request.method} {mount_path}{dependant.path}"
+
+        # Read body
+        try:
+            body = None
+            if body_field:
+                if is_body_form:
+                    body = await request.form()
+                    file_stack.push_async_callback(body.close)
+                else:
+                    body_bytes = await request.body()
+                    if body_bytes:
+                        json_body = Undefined
+                        content_type_value = request.headers.get("content-type")
+                        if not content_type_value:
+                            if not actual_strict_content_type:
+                                json_body = await request.json()
+                        else:
+                            message = email.message.Message()
+                            message["content-type"] = content_type_value
+                            if message.get_content_maintype() == "application":
+                                subtype = message.get_content_subtype()
+                                if subtype == "json" or subtype.endswith("+json"):
+                                    json_body = await request.json()
+                        if json_body is not Undefined:
+                            body = json_body
+                        else:
+                            body = body_bytes
+        except json.JSONDecodeError as e:
+            validation_error = RequestValidationError(
+                [
+                    {
+                        "type": "json_invalid",
+                        "loc": ("body", e.pos),
+                        "msg": "JSON decode error",
+                        "input": {},
+                        "ctx": {"error": e.msg},
+                    }
+                ],
+                body=e.doc,
+                endpoint_ctx=endpoint_ctx,
+            )
+            raise validation_error from e
+        except HTTPException:
+            raise
+        except Exception as e:
+            http_error = HTTPException(
+                status_code=400,
+                detail="There was an error parsing the body",
+            )
+            raise http_error from e
+
+        # Solve dependencies
+        errors = []
+        async_exit_stack = request.scope.get("fastapi_inner_astack")
+        if not isinstance(async_exit_stack, AsyncExitStack):
+            async_exit_stack = AsyncExitStack()
+
+        solved_result = await solve_dependencies(
+            request=request,
+            dependant=dependant,
+            body=body,
+            dependency_overrides_provider=dependency_overrides_provider,
+            async_exit_stack=async_exit_stack,
+            embed_body_fields=embed_body_fields,
+        )
+        errors = solved_result.errors
+        if not errors:
+            raw_response = await run_endpoint_function(
+                dependant=dependant,
+                values=solved_result.values,
+                is_coroutine=is_coroutine,
+            )
+            if isinstance(raw_response, Response):
+                if raw_response.background is None:
+                    raw_response.background = solved_result.background_tasks
+                response = raw_response
+            else:
+                response_args = _build_response_args(
+                    status_code=status_code,
+                    solved_result=solved_result,
+                )
+                # Use the fast path (dump_json) when no custom response
+                # class was set and a response field with a TypeAdapter
+                # exists.
+                use_dump_json = response_field is not None and isinstance(
+                    response_class, DefaultPlaceholder
+                )
+                content = await serialize_response(
+                    field=response_field,
+                    response_content=raw_response,
+                    include=response_model_include,
+                    exclude=response_model_exclude,
+                    by_alias=response_model_by_alias,
+                    exclude_unset=response_model_exclude_unset,
+                    exclude_defaults=response_model_exclude_defaults,
+                    exclude_none=response_model_exclude_none,
+                    is_coroutine=is_coroutine,
+                    endpoint_ctx=endpoint_ctx,
+                    dump_json=use_dump_json,
+                )
+                if use_dump_json:
+                    response = Response(
+                        content=content,
+                        media_type="application/json",
+                        **response_args,
+                    )
+                else:
+                    response = actual_response_class(content, **response_args)
+                if not is_body_allowed_for_status_code(response.status_code):
+                    response.body = b""
+                response.headers.raw.extend(
+                    solved_result.response.headers.raw
+                )
+        if errors:
+            validation_error = RequestValidationError(
+                errors, body=body, endpoint_ctx=endpoint_ctx
+            )
+            raise validation_error
+
+        assert response is not None
+        return response
+
+    return app
+
+
+# ── get_websocket_app ─────────────────────────────────────────────────
+
+def get_websocket_app(
+    dependant,
+    dependency_overrides_provider=None,
+    embed_body_fields=False,
+):
+    """Build an async callable ``app(websocket) -> None``."""
+    async def app(websocket):
+        endpoint_ctx = (
+            _extract_endpoint_context(dependant.call)
+            if dependant.call
+            else {}
+        )
+        if dependant.path:
+            mount_path = websocket.scope.get("root_path", "").rstrip("/")
+            endpoint_ctx["path"] = f"WS {mount_path}{dependant.path}"
+        async_exit_stack = websocket.scope.get("fastapi_inner_astack")
+        if not isinstance(async_exit_stack, AsyncExitStack):
+            async_exit_stack = AsyncExitStack()
+        solved_result = await solve_dependencies(
+            request=websocket,
+            dependant=dependant,
+            dependency_overrides_provider=dependency_overrides_provider,
+            async_exit_stack=async_exit_stack,
+            embed_body_fields=embed_body_fields,
+        )
+        if solved_result.errors:
+            raise WebSocketRequestValidationError(
+                solved_result.errors,
+                endpoint_ctx=endpoint_ctx,
+            )
+        assert dependant.call is not None, "dependant.call must be a function"
+        await dependant.call(**solved_result.values)
+
+    return app
+
+
+# ── APIRoute ──────────────────────────────────────────────────────────
+
+class APIRoute(starlette_routing.Route):
+    """Pre-computes the dependency graph and builds the ASGI request handler."""
+
+    def __init__(
+        self,
+        path,
+        endpoint,
+        *,
+        response_model=None,
+        status_code=None,
+        tags=None,
+        dependencies=None,
+        summary=None,
+        description=None,
+        response_description="Successful Response",
+        responses=None,
+        deprecated=None,
+        name=None,
+        methods=None,
+        operation_id=None,
+        response_model_include=None,
+        response_model_exclude=None,
+        response_model_by_alias=True,
+        response_model_exclude_unset=False,
+        response_model_exclude_defaults=False,
+        response_model_exclude_none=False,
+        include_in_schema=True,
+        response_class=None,
+        dependency_overrides_provider=None,
+        callbacks=None,
+        openapi_extra=None,
+        generate_unique_id_function=None,
+        strict_content_type=True,
+    ):
+        # Resolve Default wrappers
+        _response_model_default = isinstance(response_model, DefaultPlaceholder)
+        if _response_model_default:
+            response_model = None
+
+        self.path = path
+        self.endpoint = endpoint
+        self.response_model = response_model
+        self.summary = summary
+        self.response_description = response_description
+        self.deprecated = deprecated
+        self.operation_id = operation_id
+        self.response_model_include = response_model_include
+        self.response_model_exclude = response_model_exclude
+        self.response_model_by_alias = response_model_by_alias
+        self.response_model_exclude_unset = response_model_exclude_unset
+        self.response_model_exclude_defaults = response_model_exclude_defaults
+        self.response_model_exclude_none = response_model_exclude_none
+        self.include_in_schema = include_in_schema
+        self.response_class = response_class if response_class is not None else Default(JSONResponse)
+        self.dependency_overrides_provider = dependency_overrides_provider
+        self.callbacks = callbacks
+        self.openapi_extra = openapi_extra
+        self.generate_unique_id_function = (
+            generate_unique_id_function
+            if generate_unique_id_function is not None
+            else Default(generate_unique_id)
+        )
+        self.strict_content_type = strict_content_type if strict_content_type is not None else Default(True)
+        self.tags = tags or []
+        self.responses = responses or {}
+        self.name = get_name(endpoint) if name is None else name
+        self.path_regex, self.path_format, self.param_convertors = compile_path(path)
+
+        if methods is None:
+            methods = ["GET"]
+        self.methods = {method.upper() for method in methods}
+
+        # Unique ID
+        if isinstance(self.generate_unique_id_function, DefaultPlaceholder):
+            current_generate_unique_id = self.generate_unique_id_function.value
+        else:
+            current_generate_unique_id = self.generate_unique_id_function
+        self.unique_id = self.operation_id or current_generate_unique_id(self)
+
+        # Normalize status code
+        from enum import IntEnum as _IntEnum
+        if isinstance(status_code, _IntEnum):
+            status_code = int(status_code)
+        self.status_code = status_code
+
+        # Response model → response field
+        if _response_model_default:
+            return_annotation = get_typed_return_annotation(endpoint)
+            if lenient_issubclass(return_annotation, Response):
+                self.response_model = None
+            else:
+                self.response_model = return_annotation
+            response_model = self.response_model
+
+        if response_model:
+            assert is_body_allowed_for_status_code(status_code), (
+                f"Status code {status_code} must not have a response body"
+            )
+            response_name = "Response_" + self.unique_id
+            self.response_field = create_model_field(
+                name=response_name,
+                type_=response_model,
+                mode="serialization",
+            )
+        else:
+            self.response_field = None
+
+        self.stream_item_field = None
+
+        # Dependencies
+        self.dependencies = list(dependencies or [])
+        self.description = description or inspect.cleandoc(
+            self.endpoint.__doc__ or ""
+        )
+        self.description = self.description.split("\f")[0].strip()
+
+        # Additional response fields
+        response_fields = {}
+        for additional_status_code, resp in self.responses.items():
+            assert isinstance(resp, dict), "An additional response must be a dict"
+            model = resp.get("model")
+            if model:
+                assert is_body_allowed_for_status_code(additional_status_code), (
+                    f"Status code {additional_status_code} must not have a response body"
+                )
+                rf_name = f"Response_{additional_status_code}_{self.unique_id}"
+                rf = create_model_field(
+                    name=rf_name, type_=model, mode="serialization"
+                )
+                response_fields[additional_status_code] = rf
+        self.response_fields = response_fields
+
+        # Build dependency graph
+        assert callable(endpoint), "An endpoint must be a callable"
+        self.dependant = get_dependant(
+            path=self.path_format, call=self.endpoint
+        )
+        if get_parameterless_sub_dependant is not None:
+            for depends in self.dependencies[::-1]:
+                self.dependant.dependencies.insert(
+                    0,
+                    get_parameterless_sub_dependant(
+                        depends=depends, path=self.path_format
+                    ),
+                )
+        self._flat_dependant = get_flat_dependant(self.dependant)
+        self._embed_body_fields = _should_embed_body_fields(
+            self._flat_dependant.body_params
+        )
+        self.body_field = get_body_field(
+            flat_dependant=self._flat_dependant,
+            name=self.unique_id,
+            embed_body_fields=self._embed_body_fields,
+        )
+
+        # Build the ASGI app
+        self.app = request_response(self.get_route_handler())
+
+    def get_route_handler(self):
+        return get_request_handler(
+            dependant=self.dependant,
+            body_field=self.body_field,
+            status_code=self.status_code,
+            response_class=self.response_class,
+            response_field=self.response_field,
+            response_model_include=self.response_model_include,
+            response_model_exclude=self.response_model_exclude,
+            response_model_by_alias=self.response_model_by_alias,
+            response_model_exclude_unset=self.response_model_exclude_unset,
+            response_model_exclude_defaults=self.response_model_exclude_defaults,
+            response_model_exclude_none=self.response_model_exclude_none,
+            dependency_overrides_provider=self.dependency_overrides_provider,
+            embed_body_fields=self._embed_body_fields,
+            strict_content_type=self.strict_content_type,
+        )
+
+    def matches(self, scope):
+        match, child_scope = super().matches(scope)
+        if match != Match.NONE:
+            child_scope["route"] = self
+        return match, child_scope
+
+
+# ── APIWebSocketRoute ─────────────────────────────────────────────────
+
+class APIWebSocketRoute(starlette_routing.WebSocketRoute):
+    """Pre-computes the dependency graph and builds the WebSocket handler."""
+
+    def __init__(
+        self,
+        path,
+        endpoint,
+        *,
+        name=None,
+        dependencies=None,
+        dependency_overrides_provider=None,
+    ):
+        self.path = path
+        self.endpoint = endpoint
+        self.name = get_name(endpoint) if name is None else name
+        self.dependencies = list(dependencies or [])
+        self.path_regex, self.path_format, self.param_convertors = compile_path(path)
+        self.dependant = get_dependant(
+            path=self.path_format, call=self.endpoint
+        )
+        if get_parameterless_sub_dependant is not None:
+            for depends in self.dependencies[::-1]:
+                self.dependant.dependencies.insert(
+                    0,
+                    get_parameterless_sub_dependant(
+                        depends=depends, path=self.path_format
+                    ),
+                )
+        self._flat_dependant = get_flat_dependant(self.dependant)
+        self._embed_body_fields = _should_embed_body_fields(
+            self._flat_dependant.body_params
+        )
+        self.app = websocket_session(
+            get_websocket_app(
+                dependant=self.dependant,
+                dependency_overrides_provider=dependency_overrides_provider,
+                embed_body_fields=self._embed_body_fields,
+            )
+        )
+
+    def matches(self, scope):
+        match, child_scope = super().matches(scope)
+        if match != Match.NONE:
+            child_scope["route"] = self
+        return match, child_scope
+"#;
+
+// ---------------------------------------------------------------------------
+// Module loading
+// ---------------------------------------------------------------------------
+
+fn load_route_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    let code = CString::new(ROUTE_HELPER).expect("route helper must not contain NUL bytes");
+    let filename =
+        CString::new("fasterapi_route_helper.py").expect("static filename must be valid");
+    let name = CString::new("fasterapi_route_helper").expect("static module name must be valid");
+    PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
+}
+
+// ---------------------------------------------------------------------------
+// Rust-side pyfunction wrappers
+//
+// These thin wrappers load the embedded Python helper and delegate to it.
+// The heavy lifting (async pipeline, response serialization, DI integration)
+// lives in the Python helper above.
+// ---------------------------------------------------------------------------
+
+/// Build an async request handler that processes DI, calls the endpoint,
+/// and returns an ASGI-compatible Response.
+#[pyfunction]
+#[pyo3(signature = (
+    dependant,
+    *,
+    body_field = None,
+    status_code = None,
+    response_class = None,
+    response_field = None,
+    response_model_include = None,
+    response_model_exclude = None,
+    response_model_by_alias = true,
+    response_model_exclude_unset = false,
+    response_model_exclude_defaults = false,
+    response_model_exclude_none = false,
+    dependency_overrides_provider = None,
+    embed_body_fields = false,
+    strict_content_type = true,
+))]
+fn get_request_handler(
+    py: Python<'_>,
+    dependant: Py<PyAny>,
+    body_field: Option<Py<PyAny>>,
+    status_code: Option<u16>,
+    response_class: Option<Py<PyAny>>,
+    response_field: Option<Py<PyAny>>,
+    response_model_include: Option<Py<PyAny>>,
+    response_model_exclude: Option<Py<PyAny>>,
+    response_model_by_alias: bool,
+    response_model_exclude_unset: bool,
+    response_model_exclude_defaults: bool,
+    response_model_exclude_none: bool,
+    dependency_overrides_provider: Option<Py<PyAny>>,
+    embed_body_fields: bool,
+    strict_content_type: bool,
+) -> PyResult<Py<PyAny>> {
+    let helper = load_route_helper(py)?;
+    let func = helper.getattr("get_request_handler")?;
+
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("dependant", dependant.bind(py))?;
+    kwargs.set_item("body_field", body_field.as_ref().map(|v| v.bind(py)))?;
+    kwargs.set_item("status_code", status_code)?;
+    kwargs.set_item(
+        "response_class",
+        response_class.as_ref().map(|v| v.bind(py)),
+    )?;
+    kwargs.set_item(
+        "response_field",
+        response_field.as_ref().map(|v| v.bind(py)),
+    )?;
+    kwargs.set_item(
+        "response_model_include",
+        response_model_include.as_ref().map(|v| v.bind(py)),
+    )?;
+    kwargs.set_item(
+        "response_model_exclude",
+        response_model_exclude.as_ref().map(|v| v.bind(py)),
+    )?;
+    kwargs.set_item("response_model_by_alias", response_model_by_alias)?;
+    kwargs.set_item("response_model_exclude_unset", response_model_exclude_unset)?;
+    kwargs.set_item(
+        "response_model_exclude_defaults",
+        response_model_exclude_defaults,
+    )?;
+    kwargs.set_item("response_model_exclude_none", response_model_exclude_none)?;
+    kwargs.set_item(
+        "dependency_overrides_provider",
+        dependency_overrides_provider.as_ref().map(|v| v.bind(py)),
+    )?;
+    kwargs.set_item("embed_body_fields", embed_body_fields)?;
+    kwargs.set_item("strict_content_type", strict_content_type)?;
+
+    let result = func.call((), Some(&kwargs))?;
+    Ok(result.unbind())
+}
+
+/// Build an async WebSocket handler that processes DI and calls the endpoint.
+#[pyfunction]
+#[pyo3(signature = (
+    dependant,
+    *,
+    dependency_overrides_provider = None,
+    embed_body_fields = false,
+))]
+fn get_websocket_app(
+    py: Python<'_>,
+    dependant: Py<PyAny>,
+    dependency_overrides_provider: Option<Py<PyAny>>,
+    embed_body_fields: bool,
+) -> PyResult<Py<PyAny>> {
+    let helper = load_route_helper(py)?;
+    let func = helper.getattr("get_websocket_app")?;
+
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("dependant", dependant.bind(py))?;
+    kwargs.set_item(
+        "dependency_overrides_provider",
+        dependency_overrides_provider.as_ref().map(|v| v.bind(py)),
+    )?;
+    kwargs.set_item("embed_body_fields", embed_body_fields)?;
+
+    let result = func.call((), Some(&kwargs))?;
+    Ok(result.unbind())
+}
+
+/// Validate and serialize a response value through a ModelField.
+#[pyfunction]
+#[pyo3(signature = (
+    *,
+    field = None,
+    response_content,
+    include = None,
+    exclude = None,
+    by_alias = true,
+    exclude_unset = false,
+    exclude_defaults = false,
+    exclude_none = false,
+    is_coroutine = true,
+    endpoint_ctx = None,
+    dump_json = false,
+))]
+fn serialize_response(
+    py: Python<'_>,
+    field: Option<Py<PyAny>>,
+    response_content: Py<PyAny>,
+    include: Option<Py<PyAny>>,
+    exclude: Option<Py<PyAny>>,
+    by_alias: bool,
+    exclude_unset: bool,
+    exclude_defaults: bool,
+    exclude_none: bool,
+    is_coroutine: bool,
+    endpoint_ctx: Option<Py<PyAny>>,
+    dump_json: bool,
+) -> PyResult<Bound<'_, PyAny>> {
+    let helper = load_route_helper(py)?;
+    let func = helper.getattr("serialize_response")?;
+
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("field", field.as_ref().map(|v| v.bind(py)))?;
+    kwargs.set_item("response_content", response_content.bind(py))?;
+    kwargs.set_item("include", include.as_ref().map(|v| v.bind(py)))?;
+    kwargs.set_item("exclude", exclude.as_ref().map(|v| v.bind(py)))?;
+    kwargs.set_item("by_alias", by_alias)?;
+    kwargs.set_item("exclude_unset", exclude_unset)?;
+    kwargs.set_item("exclude_defaults", exclude_defaults)?;
+    kwargs.set_item("exclude_none", exclude_none)?;
+    kwargs.set_item("is_coroutine", is_coroutine)?;
+    kwargs.set_item("endpoint_ctx", endpoint_ctx.as_ref().map(|v| v.bind(py)))?;
+    kwargs.set_item("dump_json", dump_json)?;
+
+    // serialize_response is async; return the coroutine for the caller to await
+    let result = func.call((), Some(&kwargs))?;
+    Ok(result)
+}
+
+/// Wrap an async request handler into a full ASGI application.
+#[pyfunction]
+fn request_response_wrapper(py: Python<'_>, func: Py<PyAny>) -> PyResult<Py<PyAny>> {
+    let helper = load_route_helper(py)?;
+    let rr = helper.getattr("request_response")?;
+    let result = rr.call1((func.bind(py),))?;
+    Ok(result.unbind())
+}
+
+/// Wrap an async WebSocket handler into a full ASGI application.
+#[pyfunction]
+fn websocket_session_wrapper(py: Python<'_>, func: Py<PyAny>) -> PyResult<Py<PyAny>> {
+    let helper = load_route_helper(py)?;
+    let ws = helper.getattr("websocket_session")?;
+    let result = ws.call1((func.bind(py),))?;
+    Ok(result.unbind())
+}
+
+// ---------------------------------------------------------------------------
+// Module registration
+// ---------------------------------------------------------------------------
+
+pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = parent.py();
+    let m = PyModule::new(py, "route")?;
+
+    m.add_function(wrap_pyfunction!(get_request_handler, &m)?)?;
+    m.add_function(wrap_pyfunction!(get_websocket_app, &m)?)?;
+    m.add_function(wrap_pyfunction!(serialize_response, &m)?)?;
+    m.add_function(wrap_pyfunction!(request_response_wrapper, &m)?)?;
+    m.add_function(wrap_pyfunction!(websocket_session_wrapper, &m)?)?;
+
+    // Expose the Python-side classes via the helper module so they can be
+    // imported as ``from fasterapi._core.app.route import APIRoute``.
+    let helper = load_route_helper(py)?;
+    m.add("APIRoute", helper.getattr("APIRoute")?)?;
+    m.add("APIWebSocketRoute", helper.getattr("APIWebSocketRoute")?)?;
+
+    parent.add_submodule(&m)?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_load_route_helper() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let helper = load_route_helper(py).expect("helper module should load");
+            // Verify key symbols exist
+            assert!(helper.getattr("get_request_handler").is_ok());
+            assert!(helper.getattr("get_websocket_app").is_ok());
+            assert!(helper.getattr("serialize_response").is_ok());
+            assert!(helper.getattr("request_response").is_ok());
+            assert!(helper.getattr("websocket_session").is_ok());
+            assert!(helper.getattr("APIRoute").is_ok());
+            assert!(helper.getattr("APIWebSocketRoute").is_ok());
+        });
+    }
+}

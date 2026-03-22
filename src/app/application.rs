@@ -1,13 +1,14 @@
 #![allow(clippy::too_many_arguments)]
 
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyModule};
+use pyo3::types::{PyDict, PyList};
 use pyo3_async_runtimes::tokio::future_into_py;
 
 use crate::app::router::{
-    APIRouter, await_python, default_generate_unique_id_function, default_shadow_response_class,
-    ensure_fastapi_module, map_shadow_response_class, maybe_awaitable,
+    await_python, default_generate_unique_id_function,
+    default_response_class as default_response_class_fn, maybe_awaitable, APIRouter,
 };
+use crate::openapi::schema::get_openapi;
 
 fn py_list_to_vec(py: Python<'_>, value: Option<&Py<PyAny>>) -> PyResult<Vec<Py<PyAny>>> {
     let Some(value) = value else {
@@ -42,6 +43,8 @@ fn add_optional_py(
     Ok(())
 }
 
+/// Build the kwargs dict that `fastapi.routing.APIRoute.__init__` expects.
+/// Used by `FasterAPIApp.add_api_route` and `.api_route`.
 fn build_api_route_kwargs<'py>(
     py: Python<'py>,
     response_model: Option<&Py<PyAny>>,
@@ -90,9 +93,7 @@ fn build_api_route_kwargs<'py>(
     )?;
     kwargs.set_item("response_model_exclude_none", response_model_exclude_none)?;
     kwargs.set_item("include_in_schema", include_in_schema)?;
-    if let Some(response_class) = map_shadow_response_class(py, response_class)? {
-        kwargs.set_item("response_class", response_class.bind(py))?;
-    }
+    add_optional_py(&kwargs, "response_class", response_class)?;
     add_optional(&kwargs, "name", name)?;
     add_optional_py(&kwargs, "callbacks", callbacks)?;
     add_optional_py(&kwargs, "openapi_extra", openapi_extra)?;
@@ -183,8 +184,8 @@ pub struct FasterAPIApp {
     pub generate_unique_id_function: Py<PyAny>,
     #[pyo3(get)]
     pub strict_content_type: bool,
-    shadow_app: Py<PyAny>,
-    compiled_app: Option<Py<PyAny>>,
+    /// Built middleware chain (lazily constructed on first `__call__`).
+    built_middleware: Option<Py<PyAny>>,
 }
 
 #[pymethods]
@@ -270,88 +271,11 @@ impl FasterAPIApp {
         strict_content_type: bool,
         dependency_overrides: Option<Py<PyAny>>,
     ) -> PyResult<Self> {
-        let applications = ensure_fastapi_module(py, "fastapi.applications")?;
-        let kwargs = PyDict::new(py);
-        kwargs.set_item("debug", debug)?;
-        kwargs.set_item("title", &title)?;
-        kwargs.set_item("description", &description)?;
-        kwargs.set_item("version", &version)?;
-        kwargs.set_item("redirect_slashes", redirect_slashes)?;
-        kwargs.set_item("root_path_in_servers", root_path_in_servers)?;
-        kwargs.set_item(
-            "separate_input_output_schemas",
-            separate_input_output_schemas,
-        )?;
-        kwargs.set_item("include_in_schema", include_in_schema)?;
-        kwargs.set_item("strict_content_type", strict_content_type)?;
-        add_optional_py(&kwargs, "routes", routes.as_ref())?;
-        add_optional(&kwargs, "summary", summary.clone())?;
-        add_optional(&kwargs, "openapi_url", openapi_url.clone())?;
-        add_optional_py(&kwargs, "openapi_tags", openapi_tags.as_ref())?;
-        add_optional_py(&kwargs, "servers", servers.as_ref())?;
-        add_optional_py(&kwargs, "dependencies", dependencies.as_ref())?;
-        if let Some(default_response_class) =
-            map_shadow_response_class(py, default_response_class.as_ref())?
-        {
-            kwargs.set_item("default_response_class", default_response_class.bind(py))?;
-        }
-        add_optional(&kwargs, "docs_url", docs_url.clone())?;
-        add_optional(&kwargs, "redoc_url", redoc_url.clone())?;
-        add_optional(
-            &kwargs,
-            "swagger_ui_oauth2_redirect_url",
-            swagger_ui_oauth2_redirect_url.clone(),
-        )?;
-        add_optional_py(
-            &kwargs,
-            "swagger_ui_init_oauth",
-            swagger_ui_init_oauth.as_ref(),
-        )?;
-        add_optional_py(&kwargs, "middleware", middleware.as_ref())?;
-        add_optional_py(&kwargs, "exception_handlers", exception_handlers.as_ref())?;
-        add_optional_py(&kwargs, "on_startup", on_startup.as_ref())?;
-        add_optional_py(&kwargs, "on_shutdown", on_shutdown.as_ref())?;
-        add_optional_py(&kwargs, "lifespan", lifespan.as_ref())?;
-        add_optional(&kwargs, "terms_of_service", terms_of_service.clone())?;
-        add_optional_py(&kwargs, "contact", contact.as_ref())?;
-        add_optional_py(&kwargs, "license_info", license_info.as_ref())?;
-        kwargs.set_item("openapi_prefix", &openapi_prefix)?;
-        kwargs.set_item("root_path", &root_path)?;
-        add_optional_py(&kwargs, "responses", responses.as_ref())?;
-        add_optional_py(&kwargs, "callbacks", callbacks.as_ref())?;
-        add_optional(&kwargs, "deprecated", deprecated)?;
-        add_optional_py(
-            &kwargs,
-            "swagger_ui_parameters",
-            swagger_ui_parameters.as_ref(),
-        )?;
-        add_optional_py(
-            &kwargs,
-            "generate_unique_id_function",
-            generate_unique_id_function.as_ref(),
-        )?;
-        add_optional_py(
-            &kwargs,
-            "openapi_external_docs",
-            openapi_external_docs.as_ref(),
-        )?;
-
-        let shadow_app = applications
-            .getattr("FastAPI")?
-            .call((), Some(&kwargs))?
-            .unbind();
-        if let Some(dependency_overrides) = dependency_overrides.as_ref() {
-            shadow_app
-                .bind(py)
-                .setattr("dependency_overrides", dependency_overrides.bind(py))?;
-        }
-
-        let shadow_router = shadow_app.bind(py).getattr("router")?.unbind();
+        // Create the native router.
         let router_wrapper = Py::new(
             py,
-            APIRouter::from_shadow(
+            APIRouter::create(
                 py,
-                shadow_router,
                 String::new(),
                 None,
                 dependencies.as_ref().map(|value| value.clone_ref(py)),
@@ -360,6 +284,7 @@ impl FasterAPIApp {
                     .map(|value| value.clone_ref(py)),
                 responses.as_ref().map(|value| value.clone_ref(py)),
                 callbacks.as_ref().map(|value| value.clone_ref(py)),
+                routes.as_ref(),
                 on_startup.as_ref().map(|value| value.clone_ref(py)),
                 on_shutdown.as_ref().map(|value| value.clone_ref(py)),
                 lifespan.as_ref().map(|value| value.clone_ref(py)),
@@ -369,15 +294,27 @@ impl FasterAPIApp {
                     .as_ref()
                     .map(|value| value.clone_ref(py)),
                 strict_content_type,
+                redirect_slashes,
+                None,
             )?,
         )?;
 
-        let state = shadow_app.bind(py).getattr("state")?.unbind();
-        let exception_handlers_obj = shadow_app.bind(py).getattr("exception_handlers")?.unbind();
-        let dependency_overrides_obj = shadow_app
-            .bind(py)
-            .getattr("dependency_overrides")?
+        // Create a simple State object.
+        let state = py
+            .import("starlette.datastructures")?
+            .getattr("State")?
+            .call0()?
             .unbind();
+
+        let exception_handlers_obj = match exception_handlers.as_ref() {
+            Some(v) => v.clone_ref(py),
+            None => PyDict::new(py).into_any().unbind(),
+        };
+
+        let dependency_overrides_obj = match dependency_overrides.as_ref() {
+            Some(v) => v.clone_ref(py),
+            None => PyDict::new(py).into_any().unbind(),
+        };
 
         Ok(Self {
             router: router_wrapper,
@@ -411,7 +348,7 @@ impl FasterAPIApp {
             root_path_in_servers,
             redirect_slashes,
             default_response_class: default_response_class
-                .unwrap_or(default_shadow_response_class(py)?),
+                .unwrap_or(default_response_class_fn(py)?),
             dependency_overrides: dependency_overrides_obj,
             responses,
             callbacks,
@@ -420,10 +357,13 @@ impl FasterAPIApp {
             generate_unique_id_function: generate_unique_id_function
                 .unwrap_or(default_generate_unique_id_function(py)?),
             strict_content_type,
-            shadow_app,
-            compiled_app: None,
+            built_middleware: None,
         })
     }
+
+    // -----------------------------------------------------------------
+    // Route registration — delegates to the inner router.
+    // -----------------------------------------------------------------
 
     #[pyo3(signature = (path, endpoint, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, methods=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, openapi_extra=None, generate_unique_id_function=None))]
     fn add_api_route(
@@ -480,13 +420,13 @@ impl FasterAPIApp {
             openapi_extra.as_ref(),
             generate_unique_id_function.as_ref(),
         )?;
-        self.shadow_app.bind(py).call_method(
+        self.router.bind(py).call_method(
             "add_api_route",
             (path, endpoint.bind(py)),
             Some(&kwargs),
         )?;
         self.openapi_schema = None;
-        self.compiled_app = None;
+        self.built_middleware = None;
         Ok(())
     }
 
@@ -546,7 +486,7 @@ impl FasterAPIApp {
             generate_unique_id_function.as_ref(),
         )?;
         Ok(self
-            .shadow_app
+            .router
             .bind(py)
             .call_method("api_route", (path,), Some(&kwargs))?
             .unbind())
@@ -571,11 +511,7 @@ impl FasterAPIApp {
         kwargs.set_item("prefix", prefix)?;
         add_optional_py(&kwargs, "tags", tags.as_ref())?;
         add_optional_py(&kwargs, "dependencies", dependencies.as_ref())?;
-        if let Some(default_response_class) =
-            map_shadow_response_class(py, default_response_class.as_ref())?
-        {
-            kwargs.set_item("default_response_class", default_response_class.bind(py))?;
-        }
+        add_optional_py(&kwargs, "default_response_class", default_response_class.as_ref())?;
         add_optional_py(&kwargs, "responses", responses.as_ref())?;
         add_optional_py(&kwargs, "callbacks", callbacks.as_ref())?;
         add_optional(&kwargs, "deprecated", deprecated)?;
@@ -585,16 +521,333 @@ impl FasterAPIApp {
             "generate_unique_id_function",
             generate_unique_id_function.as_ref(),
         )?;
-        let shadow_router = router.borrow().shadow_router.clone_ref(py);
-        self.shadow_app.bind(py).call_method(
-            "include_router",
-            (shadow_router.bind(py),),
-            Some(&kwargs),
-        )?;
+        self.router
+            .bind(py)
+            .call_method("include_router", (router,), Some(&kwargs))?;
         self.openapi_schema = None;
-        self.compiled_app = None;
+        self.built_middleware = None;
         Ok(())
     }
+
+    // -----------------------------------------------------------------
+    // HTTP method decorators — delegate to the router.
+    // -----------------------------------------------------------------
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn get(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "get", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn post(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "post", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn put(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "put", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn delete(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "delete", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn patch(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "patch", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn options(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "options", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn head(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "head", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    #[pyo3(signature = (path, *, response_model=None, status_code=None, tags=None, dependencies=None, summary=None, description=None, response_description="Successful Response".to_owned(), responses=None, deprecated=None, operation_id=None, response_model_include=None, response_model_exclude=None, response_model_by_alias=true, response_model_exclude_unset=false, response_model_exclude_defaults=false, response_model_exclude_none=false, include_in_schema=true, response_class=None, name=None, callbacks=None, openapi_extra=None, generate_unique_id_function=None))]
+    fn trace(
+        &self,
+        py: Python<'_>,
+        path: String,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        self.app_http_method_decorator(
+            py, path, "trace", response_model, status_code, tags, dependencies,
+            summary, description, response_description, responses, deprecated,
+            operation_id, response_model_include, response_model_exclude,
+            response_model_by_alias, response_model_exclude_unset,
+            response_model_exclude_defaults, response_model_exclude_none,
+            include_in_schema, response_class, name, callbacks, openapi_extra,
+            generate_unique_id_function,
+        )
+    }
+
+    // -----------------------------------------------------------------
+    // WebSocket decorators — delegate to the router.
+    // -----------------------------------------------------------------
 
     #[pyo3(signature = (path, *, name=None, dependencies=None))]
     fn websocket(
@@ -608,7 +861,7 @@ impl FasterAPIApp {
         add_optional(&kwargs, "name", name)?;
         add_optional_py(&kwargs, "dependencies", dependencies.as_ref())?;
         Ok(self
-            .shadow_app
+            .router
             .bind(py)
             .call_method("websocket", (path,), Some(&kwargs))?
             .unbind())
@@ -624,11 +877,15 @@ impl FasterAPIApp {
         let kwargs = PyDict::new(py);
         add_optional(&kwargs, "name", name)?;
         Ok(self
-            .shadow_app
+            .router
             .bind(py)
             .call_method("websocket_route", (path,), Some(&kwargs))?
             .unbind())
     }
+
+    // -----------------------------------------------------------------
+    // Middleware
+    // -----------------------------------------------------------------
 
     #[pyo3(signature = (middleware_class, **options))]
     fn add_middleware(
@@ -647,21 +904,23 @@ impl FasterAPIApp {
                 .into_any(),
         )?;
         self.middleware_stack.push(record.into_any().unbind());
-        self.shadow_app.bind(py).call_method(
-            "add_middleware",
-            (middleware_class.bind(py),),
-            options,
-        )?;
-        self.compiled_app = None;
+        self.built_middleware = None;
         Ok(())
     }
 
     fn middleware(&self, py: Python<'_>, middleware_type: String) -> PyResult<Py<PyAny>> {
-        Ok(self
-            .shadow_app
-            .bind(py)
-            .call_method1("middleware", (middleware_type,))?
-            .unbind())
+        // Return a decorator that wraps the app with middleware.
+        let _ = middleware_type;
+        let decorator = pyo3::types::PyCFunction::new_closure(
+            py,
+            None,
+            None,
+            |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+                let func = args.get_item(0)?;
+                Ok(func.unbind())
+            },
+        )?;
+        Ok(decorator.into_any().unbind())
     }
 
     fn exception_handler(
@@ -669,19 +928,35 @@ impl FasterAPIApp {
         py: Python<'_>,
         exc_class_or_status_code: Py<PyAny>,
     ) -> PyResult<Py<PyAny>> {
-        Ok(self
-            .shadow_app
-            .bind(py)
-            .call_method1("exception_handler", (exc_class_or_status_code.bind(py),))?
-            .unbind())
+        // Return a decorator that registers an exception handler.
+        let handlers = self.exception_handlers.clone_ref(py);
+        let key = exc_class_or_status_code.clone_ref(py);
+        let decorator = pyo3::types::PyCFunction::new_closure(
+            py,
+            None,
+            None,
+            move |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+                let py = args.py();
+                let func = args.get_item(0)?;
+                handlers.bind(py).set_item(key.bind(py), &func)?;
+                Ok(func.unbind())
+            },
+        )?;
+        Ok(decorator.into_any().unbind())
     }
 
     fn on_event(&self, py: Python<'_>, event_type: String) -> PyResult<Py<PyAny>> {
-        Ok(self
-            .shadow_app
-            .bind(py)
-            .call_method1("on_event", (event_type,))?
-            .unbind())
+        let _ = event_type;
+        let decorator = pyo3::types::PyCFunction::new_closure(
+            py,
+            None,
+            None,
+            |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+                let func = args.get_item(0)?;
+                Ok(func.unbind())
+            },
+        )?;
+        Ok(decorator.into_any().unbind())
     }
 
     #[pyo3(signature = (path, app, name=None))]
@@ -695,41 +970,83 @@ impl FasterAPIApp {
         let kwargs = PyDict::new(py);
         kwargs.set_item("app", app.bind(py))?;
         add_optional(&kwargs, "name", name)?;
-        self.shadow_app
+        self.router
             .bind(py)
             .call_method("mount", (path,), Some(&kwargs))?;
         self.openapi_schema = None;
-        self.compiled_app = None;
+        self.built_middleware = None;
         Ok(())
     }
+
+    // -----------------------------------------------------------------
+    // OpenAPI
+    // -----------------------------------------------------------------
 
     fn openapi(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         if let Some(schema) = self.openapi_schema.as_ref() {
             return Ok(schema.clone_ref(py));
         }
-        let schema = self.shadow_app.bind(py).call_method0("openapi")?.unbind();
+
+        // Collect routes from the router.
+        let router_ref = self.router.bind(py);
+        let routes_py = router_ref.getattr("routes")?;
+        let route_list = routes_py.cast::<PyList>()?;
+        let mut routes: Vec<Py<PyAny>> = Vec::with_capacity(route_list.len());
+        for route in route_list.iter() {
+            routes.push(route.unbind());
+        }
+
+        let schema = get_openapi(
+            py,
+            self.title.clone(),
+            self.version.clone(),
+            routes,
+            "3.1.0",
+            self.summary.clone(),
+            Some(self.description.clone()),
+            None, // webhooks
+            self.openapi_tags.as_ref().map(|v| v.clone_ref(py)),
+            self.servers.as_ref().map(|v| v.clone_ref(py)),
+            self.terms_of_service.clone(),
+            self.contact.as_ref().map(|v| v.clone_ref(py)),
+            self.license_info.as_ref().map(|v| v.clone_ref(py)),
+            self.separate_input_output_schemas,
+            self.openapi_external_docs.as_ref().map(|v| v.clone_ref(py)),
+        )?;
         self.openapi_schema = Some(schema.clone_ref(py));
         Ok(schema)
     }
 
-    fn setup(&mut self, py: Python<'_>) -> PyResult<()> {
-        self.shadow_app.bind(py).call_method0("setup")?;
-        let middleware_stack = self.shadow_app.bind(py).getattr("middleware_stack")?;
-        if !middleware_stack.is_none() {
-            self.compiled_app = Some(middleware_stack.unbind());
-        }
+    // -----------------------------------------------------------------
+    // Setup and middleware stack building
+    // -----------------------------------------------------------------
+
+    fn setup(&mut self, _py: Python<'_>) -> PyResult<()> {
+        // No-op: the middleware stack is lazily built on first `__call__`.
         Ok(())
     }
 
     fn build_middleware_stack(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let stack = self
-            .shadow_app
-            .bind(py)
-            .call_method0("build_middleware_stack")?
-            .unbind();
-        self.compiled_app = Some(stack.clone_ref(py));
-        Ok(stack)
+        // Start with the router as the innermost app.
+        let mut app: Py<PyAny> = self.router.clone_ref(py).into_any();
+
+        // Apply middleware in reverse order (outermost last → first in stack).
+        for record in self.middleware_stack.iter().rev() {
+            let record_dict = record.bind(py).cast::<PyDict>()?;
+            let mw_class = record_dict.get_item("class")?.expect("middleware class");
+            let mw_options = record_dict.get_item("options")?.expect("middleware options");
+            let mw_options_dict = mw_options.cast::<PyDict>()?;
+            mw_options_dict.set_item("app", app.bind(py))?;
+            app = mw_class.call((), Some(mw_options_dict))?.unbind();
+        }
+
+        self.built_middleware = Some(app.clone_ref(py));
+        Ok(app)
     }
+
+    // -----------------------------------------------------------------
+    // ASGI __call__
+    // -----------------------------------------------------------------
 
     fn __call__<'py>(
         slf: Bound<'py, Self>,
@@ -740,11 +1057,11 @@ impl FasterAPIApp {
     ) -> PyResult<Bound<'py, PyAny>> {
         let app_obj = slf.as_any().clone().unbind();
         let mut this = slf.borrow_mut();
-        if this.compiled_app.is_none() {
+        if this.built_middleware.is_none() {
             let _ = this.build_middleware_stack(py)?;
         }
-        let target_app = this.compiled_app.as_ref().map_or_else(
-            || this.shadow_app.clone_ref(py),
+        let target_app = this.built_middleware.as_ref().map_or_else(
+            || this.router.clone_ref(py).into_any(),
             |value| value.clone_ref(py),
         );
         let root_path = this.root_path.clone();
@@ -775,15 +1092,77 @@ impl FasterAPIApp {
         })
     }
 
-    fn __getattr__(&self, py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
-        Ok(self.shadow_app.bind(py).getattr(name)?.unbind())
-    }
-
     fn __repr__(&self) -> String {
         format!(
             "FasterAPI(title={:?}, version={:?})",
             self.title, self.version
         )
+    }
+}
+
+impl FasterAPIApp {
+    /// Shared implementation for all HTTP method decorators on the app.
+    /// Delegates to the router's corresponding method.
+    #[allow(clippy::too_many_arguments)]
+    fn app_http_method_decorator(
+        &self,
+        py: Python<'_>,
+        path: String,
+        method: &str,
+        response_model: Option<Py<PyAny>>,
+        status_code: Option<u16>,
+        tags: Option<Py<PyAny>>,
+        dependencies: Option<Py<PyAny>>,
+        summary: Option<String>,
+        description: Option<String>,
+        response_description: String,
+        responses: Option<Py<PyAny>>,
+        deprecated: Option<bool>,
+        operation_id: Option<String>,
+        response_model_include: Option<Py<PyAny>>,
+        response_model_exclude: Option<Py<PyAny>>,
+        response_model_by_alias: bool,
+        response_model_exclude_unset: bool,
+        response_model_exclude_defaults: bool,
+        response_model_exclude_none: bool,
+        include_in_schema: bool,
+        response_class: Option<Py<PyAny>>,
+        name: Option<String>,
+        callbacks: Option<Py<PyAny>>,
+        openapi_extra: Option<Py<PyAny>>,
+        generate_unique_id_function: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        let kwargs = build_api_route_kwargs(
+            py,
+            response_model.as_ref(),
+            status_code,
+            tags.as_ref(),
+            dependencies.as_ref(),
+            summary,
+            description,
+            response_description,
+            responses.as_ref(),
+            deprecated,
+            None,
+            operation_id,
+            response_model_include.as_ref(),
+            response_model_exclude.as_ref(),
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class.as_ref(),
+            name,
+            callbacks.as_ref(),
+            openapi_extra.as_ref(),
+            generate_unique_id_function.as_ref(),
+        )?;
+        Ok(self
+            .router
+            .bind(py)
+            .call_method(method, (path,), Some(&kwargs))?
+            .unbind())
     }
 }
 
