@@ -1,3 +1,5 @@
+use std::ffi::CString;
+
 use pyo3::exceptions::{PyException, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -194,6 +196,59 @@ impl FastAPIError {
     }
 }
 
+// ─── Default exception handlers ─────────────────────────────────────
+
+/// Embedded Python helpers that define the three default exception handler
+/// coroutines.  These mirror `fastapi/exception_handlers.py` and use our
+/// own `is_body_allowed_for_status_code` / `jsonable_encoder` when available.
+const EXCEPTION_HANDLER_HELPER: &str = r#"
+try:
+    from fasterapi._core.utils import is_body_allowed_for_status_code
+except ImportError:
+    from fastapi.utils import is_body_allowed_for_status_code
+
+try:
+    from fasterapi._core.encoders import jsonable_encoder
+except ImportError:
+    from fastapi.encoders import jsonable_encoder
+
+from starlette.responses import Response, JSONResponse
+
+WS_1008_POLICY_VIOLATION = 1008
+
+
+async def http_exception_handler(request, exc):
+    headers = getattr(exc, "headers", None)
+    if not is_body_allowed_for_status_code(exc.status_code):
+        return Response(status_code=exc.status_code, headers=headers)
+    return JSONResponse(
+        {"detail": exc.detail}, status_code=exc.status_code, headers=headers
+    )
+
+
+async def request_validation_exception_handler(request, exc):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(exc.errors())},
+    )
+
+
+async def websocket_request_validation_exception_handler(websocket, exc):
+    await websocket.close(
+        code=WS_1008_POLICY_VIOLATION, reason=jsonable_encoder(exc.errors())
+    )
+"#;
+
+fn load_exception_handler_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    let code = CString::new(EXCEPTION_HANDLER_HELPER)
+        .expect("exception handler helper must not contain NUL bytes");
+    let filename =
+        CString::new("fasterapi_exception_handlers.py").expect("static filename must be valid");
+    let name =
+        CString::new("fasterapi_exception_handlers").expect("static module name must be valid");
+    PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
+}
+
 // ─── Registration ───────────────────────────────────────────────────
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -203,6 +258,20 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ResponseValidationError>()?;
     m.add_class::<WebSocketRequestValidationError>()?;
     m.add_class::<FastAPIError>()?;
+
+    // Register default exception handler functions from the embedded Python helper.
+    let py = m.py();
+    let helper = load_exception_handler_helper(py)?;
+    m.setattr("http_exception_handler", helper.getattr("http_exception_handler")?)?;
+    m.setattr(
+        "request_validation_exception_handler",
+        helper.getattr("request_validation_exception_handler")?,
+    )?;
+    m.setattr(
+        "websocket_request_validation_exception_handler",
+        helper.getattr("websocket_request_validation_exception_handler")?,
+    )?;
+
     Ok(())
 }
 

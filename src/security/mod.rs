@@ -24,7 +24,9 @@ where
 {
     let kwargs = PyDict::new(py);
     build(&kwargs)?;
-    let models = py.import("fastapi.openapi.models")?;
+    let fallback = "fastapi.openapi.models";
+    let models = py.import("fasterapi.openapi.models")
+        .or_else(|_| py.import(fallback))?;
     Ok(models
         .getattr(class_name)?
         .call((), Some(&kwargs))?

@@ -26,16 +26,19 @@ for _mod_name in ('fasterapi._core', '_fasterapi'):
         break
 
 try:
-    from fastapi.routing import APIRoute, APIWebSocketRoute
-    from fastapi.responses import JSONResponse
-    from fastapi.utils import generate_unique_id as _default_generate_unique_id
+    from fasterapi.routing import APIRoute, APIWebSocketRoute
+    from fasterapi.responses import JSONResponse
+    from fasterapi.utils import generate_unique_id as _default_generate_unique_id
 except ImportError:
-    # When running inside fasterapi without vendored fastapi, the route
-    # classes must already be available via _core.
-    APIRoute = None
-    APIWebSocketRoute = None
-    JSONResponse = None
-    _default_generate_unique_id = None
+    try:
+        from fastapi.routing import APIRoute, APIWebSocketRoute
+        from fastapi.responses import JSONResponse
+        from fastapi.utils import generate_unique_id as _default_generate_unique_id
+    except ImportError:
+        APIRoute = None
+        APIWebSocketRoute = None
+        JSONResponse = None
+        _default_generate_unique_id = None
 
 
 def default_response_class():
@@ -918,7 +921,9 @@ impl APIRouter {
         dependencies: Option<Py<PyAny>>,
     ) -> PyResult<()> {
         // Create via direct import; websocket routes are simpler.
-        let routing = py.import("fastapi.routing")?;
+        let fallback = "fastapi.routing";
+        let routing = py.import("fasterapi.routing")
+            .or_else(|_| py.import(fallback))?;
         let kwargs = PyDict::new(py);
         kwargs.set_item("path", &path)?;
         kwargs.set_item("endpoint", endpoint.bind(py))?;

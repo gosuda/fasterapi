@@ -51,29 +51,46 @@ else:
     from fastapi.encoders import jsonable_encoder
     from fastapi.utils import deep_dict_update, is_body_allowed_for_status_code
 
-# These are always from the vendored packages (infrastructure, not the module
-# we are replacing).
-from fastapi import routing
-from fastapi._compat import get_flat_models_from_fields
-from fastapi.datastructures import DefaultPlaceholder, _Unset
-from fastapi.dependencies.utils import (
-    _get_flat_fields_from_params,
-    get_flat_dependant,
-    get_flat_params,
-    get_validation_alias,
-)
-from fastapi.openapi.constants import METHODS_WITH_BODY, REF_PREFIX
-from fastapi.openapi.models import OpenAPI
-from fastapi.params import Body, ParamTypes
-from fastapi.responses import Response
+# Try fasterapi first, fall back to vendored fastapi.
+try:
+    from fasterapi import routing
+    from fasterapi._compat import get_flat_models_from_fields
+    from fasterapi.datastructures import DefaultPlaceholder, _Unset
+    from fasterapi.dependencies.utils import (
+        _get_flat_fields_from_params,
+        get_flat_dependant,
+        get_flat_params,
+        get_validation_alias,
+    )
+    from fasterapi.openapi.constants import METHODS_WITH_BODY, REF_PREFIX
+    from fasterapi.openapi.models import OpenAPI
+    from fasterapi.params import Body, ParamTypes
+    from fasterapi.responses import Response
+except ImportError:
+    from fastapi import routing
+    from fastapi._compat import get_flat_models_from_fields
+    from fastapi.datastructures import DefaultPlaceholder, _Unset
+    from fastapi.dependencies.utils import (
+        _get_flat_fields_from_params,
+        get_flat_dependant,
+        get_flat_params,
+        get_validation_alias,
+    )
+    from fastapi.openapi.constants import METHODS_WITH_BODY, REF_PREFIX
+    from fastapi.openapi.models import OpenAPI
+    from fastapi.params import Body, ParamTypes
+    from fastapi.responses import Response
 from pydantic import BaseModel
 from starlette.responses import JSONResponse
 from starlette.routing import BaseRoute
 
 try:
-    from fastapi.sse import _SSE_EVENT_SCHEMA
+    from fasterapi.sse import _SSE_EVENT_SCHEMA
 except ImportError:
-    _SSE_EVENT_SCHEMA = {}
+    try:
+        from fastapi.sse import _SSE_EVENT_SCHEMA
+    except ImportError:
+        _SSE_EVENT_SCHEMA = {}
 
 
 # ---------------------------------------------------------------------------

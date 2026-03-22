@@ -57,15 +57,22 @@ except ImportError:
 # Our Rust solve_dependencies is a simpler variant; use the vendored one
 # until the full interface is ported.
 try:
-    from fastapi.dependencies.utils import (
+    from fasterapi.dependencies.utils import (
         solve_dependencies,
         get_parameterless_sub_dependant,
         get_stream_item_type,
     )
 except ImportError:
-    solve_dependencies = None
-    get_parameterless_sub_dependant = None
-    get_stream_item_type = None
+    try:
+        from fastapi.dependencies.utils import (
+            solve_dependencies,
+            get_parameterless_sub_dependant,
+            get_stream_item_type,
+        )
+    except ImportError:
+        solve_dependencies = None
+        get_parameterless_sub_dependant = None
+        get_stream_item_type = None
 
 # --- Compat ---
 try:
@@ -120,14 +127,24 @@ from starlette.routing import compile_path, get_name, Match
 from starlette._exception_handler import wrap_app_handling_exceptions
 from starlette import routing as starlette_routing
 
-from fastapi import params
-from fastapi.datastructures import Default, DefaultPlaceholder
+try:
+    from fasterapi import params
+except ImportError:
+    from fastapi import params
+
+try:
+    from fasterapi.datastructures import Default, DefaultPlaceholder
+except ImportError:
+    from fastapi.datastructures import Default, DefaultPlaceholder
 
 # EndpointContext: a TypedDict for error messages
 try:
-    from fastapi.exceptions import EndpointContext
+    from fasterapi.exceptions import EndpointContext
 except ImportError:
-    EndpointContext = dict
+    try:
+        from fastapi.exceptions import EndpointContext
+    except ImportError:
+        EndpointContext = dict
 
 
 # ── Endpoint context extraction (cached) ──────────────────────────────
