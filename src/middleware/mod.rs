@@ -69,7 +69,15 @@ impl Middleware {
     fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let cls = self.cls.clone_ref(py);
         let kwargs = kwargs_dict(py, &self.kwargs)?;
-        let tuple = PyTuple::new(py, [cls.bind(py).clone().into_any(), kwargs.into_any()])?;
+        let args = PyTuple::empty(py);
+        let tuple = PyTuple::new(
+            py,
+            [
+                cls.bind(py).clone().into_any(),
+                args.into_any(),
+                kwargs.into_any(),
+            ],
+        )?;
         py.import("builtins")?.call_method1("iter", (tuple,))
     }
 }
