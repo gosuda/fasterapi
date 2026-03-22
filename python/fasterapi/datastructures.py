@@ -4,4 +4,6 @@ from ._vendor import export_symbols
 
 __all__ = ["Default", "DefaultPlaceholder", "UploadFile", "_Unset"]
 
-globals().update(export_symbols("fasterapi._core", "fastapi.datastructures", __all__))
+# Use vendored FastAPI datastructures as primary (UploadFile must be the
+# starlette-compatible version for DI/Pydantic type recognition).
+globals().update(export_symbols("fastapi.datastructures", "fasterapi._core", __all__))

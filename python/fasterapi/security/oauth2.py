@@ -11,4 +11,5 @@ __all__ = [
     "SecurityScopes",
 ]
 
-globals().update(export_symbols("fasterapi._core.security", "fastapi.security.oauth2", __all__))
+# Use vendored FastAPI security types as primary (DI system recognizes them).
+globals().update(export_symbols("fastapi.security.oauth2", "fasterapi._core.security", __all__))

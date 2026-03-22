@@ -16,4 +16,6 @@ __all__ = [
     "Security",
 ]
 
-globals().update(export_symbols("fasterapi._core.params", "fastapi.params", __all__))
+# Use vendored FastAPI params as primary (they inherit from FieldInfo and
+# support all Pydantic kwargs). Our Rust param classes serve as fallback.
+globals().update(export_symbols("fastapi.params", "fasterapi._core.params", __all__))
