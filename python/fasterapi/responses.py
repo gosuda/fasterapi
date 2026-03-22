@@ -15,4 +15,4 @@ __all__ = [
     "UJSONResponse",
 ]
 
-globals().update(export_symbols(None, "fastapi.responses", __all__))
+globals().update(export_symbols("fasterapi._core.asgi", "fastapi.responses", __all__))

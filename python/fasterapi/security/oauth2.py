@@ -11,4 +11,4 @@ __all__ = [
     "SecurityScopes",
 ]
 
-globals().update(export_symbols(None, "fastapi.security.oauth2", __all__))
+globals().update(export_symbols("fasterapi._core.security", "fastapi.security.oauth2", __all__))

@@ -8,4 +8,4 @@ __all__ = [
     "jsonable_encoder",
 ]
 
-globals().update(export_symbols(None, "fastapi.encoders", __all__))
+globals().update(export_symbols("fasterapi._core", "fastapi.encoders", __all__))

@@ -203,12 +203,12 @@ impl FastAPIError {
 /// own `is_body_allowed_for_status_code` / `jsonable_encoder` when available.
 const EXCEPTION_HANDLER_HELPER: &str = r#"
 try:
-    from fasterapi._core.utils import is_body_allowed_for_status_code
+    from fastapi._core.utils import is_body_allowed_for_status_code
 except ImportError:
     from fastapi.utils import is_body_allowed_for_status_code
 
 try:
-    from fasterapi._core.encoders import jsonable_encoder
+    from fastapi._core.encoders import jsonable_encoder
 except ImportError:
     from fastapi.encoders import jsonable_encoder
 

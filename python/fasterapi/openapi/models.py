@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from .._vendor import import_module_fallback
 
-_models = import_module_fallback(None, "fastapi.openapi.models")
+_models = import_module_fallback("fasterapi._core.openapi", "fastapi.openapi.models")
 
 for _name, _value in vars(_models).items():
     if not _name.startswith("_"):

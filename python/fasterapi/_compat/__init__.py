@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fasterapi._vendor import import_module_fallback
 
-_compat = import_module_fallback(None, "fastapi._compat")
+_compat = import_module_fallback("fasterapi._core.compat", "fastapi._compat")
 
 for _name, _value in vars(_compat).items():
     if not _name.startswith("_"):

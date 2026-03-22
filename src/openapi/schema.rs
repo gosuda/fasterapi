@@ -53,19 +53,19 @@ else:
 
 # Try fasterapi first, fall back to vendored fastapi.
 try:
-    from fasterapi import routing
-    from fasterapi._compat import get_flat_models_from_fields
-    from fasterapi.datastructures import DefaultPlaceholder, _Unset
-    from fasterapi.dependencies.utils import (
+    from fastapi import routing
+    from fastapi._compat import get_flat_models_from_fields
+    from fastapi.datastructures import DefaultPlaceholder, _Unset
+    from fastapi.dependencies.utils import (
         _get_flat_fields_from_params,
         get_flat_dependant,
         get_flat_params,
         get_validation_alias,
     )
-    from fasterapi.openapi.constants import METHODS_WITH_BODY, REF_PREFIX
-    from fasterapi.openapi.models import OpenAPI
-    from fasterapi.params import Body, ParamTypes
-    from fasterapi.responses import Response
+    from fastapi.openapi.constants import METHODS_WITH_BODY, REF_PREFIX
+    from fastapi.openapi.models import OpenAPI
+    from fastapi.params import Body, ParamTypes
+    from fastapi.responses import Response
 except ImportError:
     from fastapi import routing
     from fastapi._compat import get_flat_models_from_fields
@@ -85,7 +85,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import BaseRoute
 
 try:
-    from fasterapi.sse import _SSE_EVENT_SCHEMA
+    from fastapi.sse import _SSE_EVENT_SCHEMA
 except ImportError:
     try:
         from fastapi.sse import _SSE_EVENT_SCHEMA

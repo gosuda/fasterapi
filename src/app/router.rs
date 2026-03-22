@@ -26,9 +26,9 @@ for _mod_name in ('fasterapi._core', '_fasterapi'):
         break
 
 try:
-    from fasterapi.routing import APIRoute, APIWebSocketRoute
-    from fasterapi.responses import JSONResponse
-    from fasterapi.utils import generate_unique_id as _default_generate_unique_id
+    from fastapi.routing import APIRoute, APIWebSocketRoute
+    from fastapi.responses import JSONResponse
+    from fastapi.utils import generate_unique_id as _default_generate_unique_id
 except ImportError:
     try:
         from fastapi.routing import APIRoute, APIWebSocketRoute

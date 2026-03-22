@@ -14,4 +14,4 @@ __all__ = [
     "Security",
 ]
 
-globals().update(export_symbols(None, "fastapi.param_functions", __all__))
+globals().update(export_symbols("fasterapi._core.param_functions", "fastapi.param_functions", __all__))

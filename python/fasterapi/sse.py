@@ -4,4 +4,4 @@ import sys
 
 from ._vendor import import_module_fallback
 
-sys.modules[__name__] = import_module_fallback(None, "fastapi.sse")
+sys.modules[__name__] = import_module_fallback("fasterapi._core.asgi", "fastapi.sse")

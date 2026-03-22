@@ -35,7 +35,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 # --- DI ---
 try:
-    from fasterapi._core.di import (
+    from fastapi.di import (
         get_dependant,
         get_flat_dependant,
         get_body_field,
@@ -57,7 +57,7 @@ except ImportError:
 # Our Rust solve_dependencies is a simpler variant; use the vendored one
 # until the full interface is ported.
 try:
-    from fasterapi.dependencies.utils import (
+    from fastapi.dependencies.utils import (
         solve_dependencies,
         get_parameterless_sub_dependant,
         get_stream_item_type,
@@ -76,13 +76,13 @@ except ImportError:
 
 # --- Compat ---
 try:
-    from fasterapi._core.compat import ModelField, Undefined, lenient_issubclass
+    from fastapi.compat import ModelField, Undefined, lenient_issubclass
 except ImportError:
     from fastapi._compat import ModelField, Undefined, lenient_issubclass
 
 # --- Utils ---
 try:
-    from fasterapi._core.utils import (
+    from fastapi.utils import (
         is_body_allowed_for_status_code,
         create_model_field,
         generate_unique_id,
@@ -96,13 +96,13 @@ except ImportError:
 
 # --- Encoders ---
 try:
-    from fasterapi._core.encoders import jsonable_encoder
+    from fastapi.encoders import jsonable_encoder
 except ImportError:
     from fastapi.encoders import jsonable_encoder
 
 # --- Exceptions ---
 try:
-    from fasterapi._core import (
+    from fastapi._core import (
         RequestValidationError,
         ResponseValidationError,
         WebSocketRequestValidationError,
@@ -128,18 +128,18 @@ from starlette._exception_handler import wrap_app_handling_exceptions
 from starlette import routing as starlette_routing
 
 try:
-    from fasterapi import params
+    from fastapi import params
 except ImportError:
     from fastapi import params
 
 try:
-    from fasterapi.datastructures import Default, DefaultPlaceholder
+    from fastapi.datastructures import Default, DefaultPlaceholder
 except ImportError:
     from fastapi.datastructures import Default, DefaultPlaceholder
 
 # EndpointContext: a TypedDict for error messages
 try:
-    from fasterapi.exceptions import EndpointContext
+    from fastapi.exceptions import EndpointContext
 except ImportError:
     try:
         from fastapi.exceptions import EndpointContext
@@ -967,7 +967,7 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(websocket_session_wrapper, &m)?)?;
 
     // Expose the Python-side classes via the helper module so they can be
-    // imported as ``from fasterapi._core.app.route import APIRoute``.
+    // imported as ``from fastapi.app.route import APIRoute``.
     let helper = load_route_helper(py)?;
     m.add("APIRoute", helper.getattr("APIRoute")?)?;
     m.add("APIWebSocketRoute", helper.getattr("APIWebSocketRoute")?)?;

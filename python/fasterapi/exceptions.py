@@ -15,4 +15,4 @@ __all__ = [
     "WebSocketRequestValidationError",
 ]
 
-globals().update(export_symbols(None, "fastapi.exceptions", __all__))
+globals().update(export_symbols("fasterapi._core", "fastapi.exceptions", __all__))

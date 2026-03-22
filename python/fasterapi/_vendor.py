@@ -28,7 +28,53 @@ def _needs_reset(name: str, expected_root: Path) -> bool:
     return expected_root.resolve() not in module_paths
 
 
+def _load_core() -> Any:
+    """Import fasterapi._core native extension without triggering fasterapi.__init__.
+
+    Ensures vendored packages (starlette, fastapi) are on sys.path first so
+    that embedded Python helpers in the Rust extension can resolve their fallback
+    imports during module initialization.
+    """
+    core = sys.modules.get("fasterapi._core")
+    if core is not None:
+        return core
+
+    # Ensure vendored dependencies are importable BEFORE loading the native
+    # extension, because its embedded Python helpers run at load time.
+    ensure_vendored_packages()
+
+    import importlib.util
+
+    spec = importlib.util.find_spec("fasterapi._core")
+    if spec is None:
+        return None
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["fasterapi._core"] = core
+    if spec.loader is not None:
+        spec.loader.exec_module(core)
+    # Register submodules in sys.modules so
+    # 'from fasterapi._core.di import X' works as a normal Python import.
+    for attr_name in dir(core):
+        attr = getattr(core, attr_name, None)
+        if hasattr(attr, "__name__") and not attr_name.startswith("_"):
+            submod_key = f"fasterapi._core.{attr_name}"
+            if submod_key not in sys.modules:
+                sys.modules[submod_key] = attr
+    return core
+
+
 def _load_path(path: str) -> Any:
+    # Handle fasterapi._core submodule access specially to avoid circular
+    # imports during fasterapi.__init__ initialization.  _core is a native
+    # extension (.so) and its submodules are attributes, not real packages.
+    if path.startswith("fasterapi._core"):
+        core = _load_core()
+        if core is not None:
+            parts = path.split(".")[2:]  # strip 'fasterapi._core'
+            target: Any = core
+            for attr in parts:
+                target = getattr(target, attr)
+            return target
     try:
         return importlib.import_module(path)
     except ImportError:
@@ -36,7 +82,7 @@ def _load_path(path: str) -> Any:
         for index in range(len(parts) - 1, 0, -1):
             module_name = ".".join(parts[:index])
             try:
-                target: Any = importlib.import_module(module_name)
+                target = importlib.import_module(module_name)
             except ImportError:
                 continue
             for attr in parts[index:]:

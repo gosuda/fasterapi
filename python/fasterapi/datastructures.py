@@ -4,4 +4,4 @@ from ._vendor import export_symbols
 
 __all__ = ["Default", "DefaultPlaceholder", "UploadFile", "_Unset"]
 
-globals().update(export_symbols(None, "fastapi.datastructures", __all__))
+globals().update(export_symbols("fasterapi._core", "fastapi.datastructures", __all__))

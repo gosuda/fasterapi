@@ -9,4 +9,4 @@ __all__ = [
     "swagger_ui_default_parameters",
 ]
 
-globals().update(export_symbols(None, "fastapi.openapi.docs", __all__))
+globals().update(export_symbols("fasterapi._core.openapi", "fastapi.openapi.docs", __all__))

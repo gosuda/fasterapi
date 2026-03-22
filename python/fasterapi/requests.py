@@ -4,4 +4,4 @@ from ._vendor import export_symbols
 
 __all__ = ["HTTPConnection", "Request"]
 
-globals().update(export_symbols(None, "starlette.requests", __all__))
+globals().update(export_symbols("fasterapi._core.asgi", "starlette.requests", __all__))

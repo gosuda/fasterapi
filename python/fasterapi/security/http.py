@@ -11,4 +11,4 @@ __all__ = [
     "HTTPDigest",
 ]
 
-globals().update(export_symbols(None, "fastapi.security.http", __all__))
+globals().update(export_symbols("fasterapi._core.security", "fastapi.security.http", __all__))

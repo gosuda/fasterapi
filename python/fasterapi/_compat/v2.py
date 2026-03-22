@@ -1,77 +1,107 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
+try:
+    from fasterapi._core.compat import (  # type: ignore[import]
+        ModelField as ModelField,
+        Undefined as Undefined,
+        get_definitions as get_definitions,
+        get_missing_field_error as get_missing_field_error,
+        get_model_fields as get_model_fields,
+        get_model_name_map as get_model_name_map,
+        get_schema_from_model_field as get_schema_from_model_field,
+        is_scalar_field as is_scalar_field,
+        copy_field_info as copy_field_info,
+        create_body_model as create_body_model,
+        normalize_name as normalize_name,
+        serialize_sequence_value as serialize_sequence_value,
+    )
 
-class _UndefinedType:
-    def __repr__(self) -> str:
-        return "Undefined"
+    RequiredParam = Undefined
 
+    from pydantic import ValidationError as ValidationError
+    from pydantic import (
+        PydanticSchemaGenerationError as PydanticSchemaGenerationError,
+    )
+    from pydantic import PydanticUndefinedAnnotation as PydanticUndefinedAnnotation
+    from pydantic._internal._typing_extra import (
+        eval_type_lenient as evaluate_forwardref,
+    )
+    from pydantic._internal._schema_generation_shared import (
+        GetJsonSchemaHandler as GetJsonSchemaHandler,
+    )
+    from pydantic.fields import FieldInfo as FieldInfo
+    from pydantic.json_schema import JsonSchemaValue as JsonSchemaValue
+    from pydantic_core import CoreSchema as CoreSchema
+    from pydantic_core import Url as Url
+    from pydantic_core.core_schema import (
+        with_info_plain_validator_function as with_info_plain_validator_function,
+    )
 
-Undefined = _UndefinedType()
-RequiredParam = Undefined
-Url = str
+    def get_cached_model_fields(model: Any) -> list[Any]:
+        return get_model_fields(model)
 
+    def get_flat_models_from_fields(*args: Any, **kwargs: Any) -> set[Any]:
+        return set()
 
-class PydanticSchemaGenerationError(Exception):
-    pass
+except ImportError:
+    # Fallback stubs if _core.compat not available
+    from dataclasses import dataclass
 
+    class _UndefinedType:
+        def __repr__(self) -> str:
+            return "Undefined"
 
-@dataclass
-class ModelField:
-    name: str
-    field_info: Any = None
-    mode: str = "validation"
+    Undefined = _UndefinedType()  # type: ignore[assignment]
+    RequiredParam = Undefined  # type: ignore[assignment]
+    Url = str  # type: ignore[assignment,misc]
 
-    @property
-    def default(self) -> Any:
-        return getattr(self.field_info, "default", Undefined)
+    class PydanticSchemaGenerationError(Exception):  # type: ignore[no-redef]
+        pass
 
+    @dataclass
+    class ModelField:  # type: ignore[no-redef]
+        name: str
+        field_info: Any = None
+        mode: str = "validation"
 
-def copy_field_info(field_info: Any) -> Any:
-    return field_info
+        @property
+        def default(self) -> Any:
+            return getattr(self.field_info, "default", Undefined)
 
+    def copy_field_info(field_info: Any) -> Any:  # type: ignore[misc]
+        return field_info
 
-def create_body_model(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    return {"args": args, "kwargs": kwargs}
+    def create_body_model(*args: Any, **kwargs: Any) -> dict[str, Any]:  # type: ignore[misc]
+        return {"args": args, "kwargs": kwargs}
 
+    def evaluate_forwardref(value: Any, *args: Any, **kwargs: Any) -> Any:  # type: ignore[misc]
+        return value
 
-def evaluate_forwardref(value: Any, *args: Any, **kwargs: Any) -> Any:
-    return value
+    def get_cached_model_fields(*args: Any, **kwargs: Any) -> list[Any]:  # type: ignore[misc]
+        return []
 
+    def get_definitions(*args: Any, **kwargs: Any) -> tuple[dict[str, Any], dict[str, Any]]:  # type: ignore[misc]
+        return {}, {}
 
-def get_cached_model_fields(*args: Any, **kwargs: Any) -> list[Any]:
-    return []
+    def get_flat_models_from_fields(*args: Any, **kwargs: Any) -> set[Any]:  # type: ignore[misc]
+        return set()
 
+    def get_missing_field_error(*args: Any, **kwargs: Any) -> dict[str, Any]:  # type: ignore[misc]
+        return {"type": "missing"}
 
-def get_definitions(*args: Any, **kwargs: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    return {}, {}
+    def get_model_name_map(*args: Any, **kwargs: Any) -> dict[Any, str]:  # type: ignore[misc]
+        return {}
 
+    def get_schema_from_model_field(*args: Any, **kwargs: Any) -> dict[str, Any]:  # type: ignore[misc]
+        return {}
 
-def get_flat_models_from_fields(*args: Any, **kwargs: Any) -> set[Any]:
-    return set()
+    def is_scalar_field(*args: Any, **kwargs: Any) -> bool:  # type: ignore[misc]
+        return True
 
+    def serialize_sequence_value(*args: Any, value: Any = None, **kwargs: Any) -> Any:  # type: ignore[misc]
+        return value
 
-def get_missing_field_error(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    return {"type": "missing"}
-
-
-def get_model_name_map(*args: Any, **kwargs: Any) -> dict[Any, str]:
-    return {}
-
-
-def get_schema_from_model_field(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    return {}
-
-
-def is_scalar_field(*args: Any, **kwargs: Any) -> bool:
-    return True
-
-
-def serialize_sequence_value(*args: Any, value: Any = None, **kwargs: Any) -> Any:
-    return value
-
-
-def with_info_plain_validator_function(function: Any) -> Any:
-    return function
+    def with_info_plain_validator_function(function: Any) -> Any:  # type: ignore[misc]
+        return function
