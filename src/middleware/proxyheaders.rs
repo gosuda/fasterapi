@@ -245,10 +245,10 @@ mod tests {
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def receive():
     return {'type': 'http.request', 'body': b'', 'more_body': False}
-"#,
+",
                 &locals,
             ),
         )?;
@@ -263,10 +263,10 @@ async def receive():
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def send(message):
     return None
-"#,
+",
                 &locals,
             ),
         )?;
@@ -283,10 +283,10 @@ async def send(message):
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def app(scope, receive, send):
     seen.append(dict(scope))
-"#,
+",
                 &locals,
             ),
         )?;

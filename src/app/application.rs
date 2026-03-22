@@ -804,7 +804,7 @@ mod tests {
             None,
             "FastAPI".to_owned(),
             None,
-            "".to_owned(),
+            String::new(),
             "0.1.0".to_owned(),
             Some("/openapi.json".to_owned()),
             None,
@@ -849,7 +849,7 @@ mod tests {
             let mut app = make_app(py);
             let first = app.openapi(py).expect("first openapi");
             let second = app.openapi(py).expect("second openapi");
-            assert!(first.bind(py).is(&second.bind(py)));
+            assert!(first.bind(py).is(second.bind(py)));
         });
     }
 

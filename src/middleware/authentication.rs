@@ -224,24 +224,34 @@ mod tests {
             .unwrap();
     }
 
-    fn run_in_event_loop(py: Python<'_>, globals: &Bound<'_, PyDict>, middleware: &Bound<'_, PyAny>, scope: Py<PyAny>) {
+    fn run_in_event_loop(
+        py: Python<'_>,
+        globals: &Bound<'_, PyDict>,
+        middleware: &Bound<'_, PyAny>,
+        scope: Py<PyAny>,
+    ) {
         exec(
             py,
             globals,
-            r#"
+            r"
 async def invoke(middleware, scope, receive, send):
     await middleware(scope, receive, send)
-"#,
+",
         );
 
         let invoke = globals.get_item("invoke").unwrap().unwrap();
         let awaitable = invoke
-            .call1((middleware, scope, globals.get_item("receive").unwrap().unwrap(), globals.get_item("send").unwrap().unwrap()))
+            .call1((
+                middleware,
+                scope,
+                globals.get_item("receive").unwrap().unwrap(),
+                globals.get_item("send").unwrap().unwrap(),
+            ))
             .unwrap();
         run_awaitable(py, &awaitable);
     }
 
-    fn http_scope<'py>(py: Python<'py>, headers: Vec<(Vec<u8>, Vec<u8>)>) -> Bound<'py, PyDict> {
+    fn http_scope(py: Python<'_>, headers: Vec<(Vec<u8>, Vec<u8>)>) -> Bound<'_, PyDict> {
         let scope = PyDict::new(py);
         scope.set_item("type", "http").unwrap();
         scope.set_item("method", "GET").unwrap();
@@ -318,7 +328,7 @@ async def send(message):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn authentication_middleware_sets_scope_auth_and_user() {
         Python::initialize();
         Python::attach(|py| {
@@ -378,14 +388,14 @@ async def app(scope, receive, send):
                 &globals,
                 &middleware,
                 http_scope(py, Vec::new()).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             assert_eq!(body_text(&messages), "alice");
         });
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn authentication_middleware_defaults_to_unauthenticated_user() {
         Python::initialize();
         Python::attach(|py| {
@@ -436,7 +446,7 @@ async def app(scope, receive, send):
                 &globals,
                 &middleware,
                 http_scope(py, Vec::new()).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             assert_eq!(body_text(&messages), "False");
         });

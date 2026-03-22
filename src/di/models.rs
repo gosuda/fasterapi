@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(d.name.as_deref(), Some("endpoint"));
         assert!(!d.use_cache);
         assert_eq!(
-            d.security_scopes.as_ref().map(Vec::as_slice),
+            d.security_scopes.as_deref(),
             Some(["items:read".to_owned(), "items:write".to_owned()].as_slice()),
         );
         assert_eq!(

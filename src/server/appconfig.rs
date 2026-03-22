@@ -204,7 +204,7 @@ mod tests {
         Python::attach(|py| -> PyResult<()> {
             let environ = PyDict::new(py);
             let config = Config::new(py, None, Some(environ.into_any().unbind()))?;
-            let default = 42i32.into_pyobject(py)?.to_owned().into_any().unbind();
+            let default = 42i32.into_pyobject(py)?.clone().into_any().unbind();
             let value = config.__call__(
                 py,
                 "TIMEOUT",

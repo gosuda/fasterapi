@@ -111,12 +111,12 @@ pub(super) fn scope_headers(py: Python<'_>, scope: &Py<PyAny>) -> PyResult<Vec<H
                 .map(|item| {
                     let item = item?;
                     let mut pair = PyIterator::from_object(&item)?;
-                    let name = pair
-                        .next()
-                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
-                    let value = pair
-                        .next()
-                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                    let name = pair.next().ok_or_else(|| {
+                        PyRuntimeError::new_err("header pair must contain two items")
+                    })??;
+                    let value = pair.next().ok_or_else(|| {
+                        PyRuntimeError::new_err("header pair must contain two items")
+                    })??;
                     Ok((name.extract::<Vec<u8>>()?, value.extract::<Vec<u8>>()?))
                 })
                 .collect()
@@ -151,12 +151,12 @@ pub(super) fn message_headers(py: Python<'_>, message: &Py<PyAny>) -> PyResult<V
                 .map(|item| {
                     let item = item?;
                     let mut pair = PyIterator::from_object(&item)?;
-                    let name = pair
-                        .next()
-                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
-                    let value = pair
-                        .next()
-                        .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                    let name = pair.next().ok_or_else(|| {
+                        PyRuntimeError::new_err("header pair must contain two items")
+                    })??;
+                    let value = pair.next().ok_or_else(|| {
+                        PyRuntimeError::new_err("header pair must contain two items")
+                    })??;
                     Ok((name.extract::<Vec<u8>>()?, value.extract::<Vec<u8>>()?))
                 })
                 .collect()
@@ -308,7 +308,11 @@ pub(super) async fn call_asgi_app(
 ) -> PyResult<()> {
     let app = Python::attach(|py| app.clone_ref(py));
     let awaitable = Python::attach(|py| {
-        Ok::<Py<PyAny>, PyErr>(app.bind(py).call1((scope.bind(py), receive.bind(py), send.bind(py)))?.unbind())
+        Ok::<Py<PyAny>, PyErr>(
+            app.bind(py)
+                .call1((scope.bind(py), receive.bind(py), send.bind(py)))?
+                .unbind(),
+        )
     })?;
     let _ = crate::server::await_python_awaitable(awaitable).await?;
     Ok(())

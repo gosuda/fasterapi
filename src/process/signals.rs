@@ -1,59 +1,45 @@
-use nix::sys::signal::{self, SaFlags, SigAction, SigHandler, SigSet, Signal};
-use pyo3::exceptions::PyRuntimeError;
+use signal_hook::consts::signal::{SIGINT, SIGTERM};
+#[cfg(unix)]
+use signal_hook::consts::signal::{SIGCHLD, SIGHUP};
+use signal_hook::iterator::Signals;
+
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
 
-const MANAGED_SIGNALS: [Signal; 4] = [
-    Signal::SIGTERM,
-    Signal::SIGINT,
-    Signal::SIGHUP,
-    Signal::SIGCHLD,
-];
+/// Signal numbers managed by the process manager.
+#[cfg(unix)]
+const MANAGED_SIGNALS: [i32; 4] = [SIGTERM, SIGINT, SIGHUP, SIGCHLD];
 
-fn managed_signal_set() -> SigSet {
-    let mut set = SigSet::empty();
-    for signal in MANAGED_SIGNALS {
-        set.add(signal);
-    }
-    set
-}
+#[cfg(not(unix))]
+const MANAGED_SIGNALS: [i32; 2] = [SIGTERM, SIGINT];
 
-fn signal_name(signal: Signal) -> &'static str {
-    match signal {
-        Signal::SIGTERM => "SIGTERM",
-        Signal::SIGINT => "SIGINT",
-        Signal::SIGHUP => "SIGHUP",
-        Signal::SIGCHLD => "SIGCHLD",
+fn signal_name(sig: i32) -> &'static str {
+    match sig {
+        SIGTERM => "SIGTERM",
+        SIGINT => "SIGINT",
+        #[cfg(unix)]
+        SIGHUP => "SIGHUP",
+        #[cfg(unix)]
+        SIGCHLD => "SIGCHLD",
         _ => "UNKNOWN",
     }
 }
 
+/// Register interest in the managed signals.
+///
+/// Under the hood `signal-hook` installs safe handlers and delivers
+/// signals through a self-pipe so no `unsafe` is needed. The actual
+/// `Signals` iterator is created in [`wait_for_signal`], making this
+/// a no-op retained for Python API compatibility.
 pub fn setup_signal_handlers() -> PyResult<()> {
-    let signal_set = managed_signal_set();
-    let action = SigAction::new(SigHandler::SigDfl, SaFlags::empty(), SigSet::empty());
-
-    for signal in MANAGED_SIGNALS {
-        // Safety: installing the default disposition for a fixed set of process signals.
-        unsafe {
-            signal::sigaction(signal, &action).map_err(|err| {
-                PyRuntimeError::new_err(format!(
-                    "sigaction failed for {}: {err}",
-                    signal_name(signal)
-                ))
-            })?;
-        }
-    }
-
-    signal::pthread_sigmask(signal::SigmaskHow::SIG_BLOCK, Some(&signal_set), None)
-        .map_err(|err| PyRuntimeError::new_err(format!("pthread_sigmask failed: {err}")))?;
-
     Ok(())
 }
 
-pub fn wait_for_signal() -> Signal {
-    managed_signal_set()
-        .wait()
-        .expect("waiting for a managed process signal should not fail")
+/// Block until one of the managed signals arrives and return its number.
+pub fn wait_for_signal() -> i32 {
+    let mut signals =
+        Signals::new(MANAGED_SIGNALS).expect("registering managed signals should not fail");
+    signals.wait().next().expect("signal iterator should not end")
 }
 
 #[pyfunction(name = "setup_signal_handlers")]
@@ -78,42 +64,37 @@ mod tests {
 
     #[test]
     fn signal_name_sigterm() {
-        assert_eq!(signal_name(Signal::SIGTERM), "SIGTERM");
+        assert_eq!(signal_name(SIGTERM), "SIGTERM");
     }
 
     #[test]
     fn signal_name_sigint() {
-        assert_eq!(signal_name(Signal::SIGINT), "SIGINT");
+        assert_eq!(signal_name(SIGINT), "SIGINT");
     }
 
+    #[cfg(unix)]
     #[test]
     fn signal_name_sighup() {
-        assert_eq!(signal_name(Signal::SIGHUP), "SIGHUP");
+        assert_eq!(signal_name(SIGHUP), "SIGHUP");
     }
 
+    #[cfg(unix)]
     #[test]
     fn signal_name_sigchld() {
-        assert_eq!(signal_name(Signal::SIGCHLD), "SIGCHLD");
+        assert_eq!(signal_name(SIGCHLD), "SIGCHLD");
     }
 
     #[test]
     fn signal_name_unknown() {
-        assert_eq!(signal_name(Signal::SIGUSR1), "UNKNOWN");
-    }
-
-    #[test]
-    fn managed_signal_set_contains_all_four() {
-        let set = managed_signal_set();
-        assert!(set.contains(Signal::SIGTERM));
-        assert!(set.contains(Signal::SIGINT));
-        assert!(set.contains(Signal::SIGHUP));
-        assert!(set.contains(Signal::SIGCHLD));
-    }
-
-    #[test]
-    fn managed_signal_set_does_not_contain_unmanaged() {
-        let set = managed_signal_set();
-        assert!(!set.contains(Signal::SIGUSR1));
-        assert!(!set.contains(Signal::SIGUSR2));
+        #[cfg(unix)]
+        {
+            use signal_hook::consts::signal::SIGUSR1;
+            assert_eq!(signal_name(SIGUSR1), "UNKNOWN");
+        }
+        #[cfg(not(unix))]
+        {
+            // Use an arbitrary signal number not in MANAGED_SIGNALS.
+            assert_eq!(signal_name(99), "UNKNOWN");
+        }
     }
 }

@@ -548,9 +548,9 @@ mod tests {
         Python::attach(|py| {
             assert_eq!(err.get_type(py).name().unwrap(), "ValueError");
         });
-        assert!(err
-            .to_string()
-            .contains(&format!("Request body exceeds maximum allowed size of {max_body_size} bytes")));
+        assert!(err.to_string().contains(&format!(
+            "Request body exceeds maximum allowed size of {max_body_size} bytes"
+        )));
     }
 
     #[test]
@@ -575,7 +575,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_form_data_accessors_follow_multidict_semantics() {
         Python::initialize();
         Python::attach(|py| {
@@ -628,7 +628,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_urlencoded_form() {
         let form = parse_form_object(
             "application/x-www-form-urlencoded",
@@ -659,7 +659,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_urlencoded_form_across_multiple_receive_messages() {
         let form = parse_form_object(
             "application/x-www-form-urlencoded; charset=utf-8",
@@ -691,7 +691,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_urlencoded_form_body_limit_allows_exact_default_limit() {
         let body = urlencoded_body_of_size(DEFAULT_MAX_BODY_SIZE);
         let form = parse_form_object(
@@ -717,7 +717,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_urlencoded_form_body_limit_rejects_default_limit_overflow() {
         let body = urlencoded_body_of_size(DEFAULT_MAX_BODY_SIZE + 1);
         let err = parse_form_result(
@@ -733,7 +733,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_urlencoded_form_body_limit_allows_multi_chunk_total_at_limit() {
         let max_body_size = 32usize;
         let body = urlencoded_body_of_size(max_body_size);
@@ -761,7 +761,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_urlencoded_form_body_limit_rejects_multi_chunk_total_over_limit() {
         let max_body_size = 32usize;
         let body = urlencoded_body_of_size(max_body_size + 1);
@@ -778,7 +778,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_multipart_text_fields() {
         let boundary = "X-BOUNDARY";
         let body = format!(
@@ -814,7 +814,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_multipart_file_upload() {
         let boundary = "FILE-BOUNDARY";
         let body = format!(
@@ -864,7 +864,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_form_data_close_closes_uploaded_files() {
         let boundary = "CLOSE-BOUNDARY";
         let body = format!(
@@ -904,7 +904,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_form_data_unsupported_content_type_returns_empty_form() {
         let form = parse_form_object("application/json", vec![(b"{}", false)], None, None, None);
 
@@ -916,7 +916,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_form_data_unsupported_content_type_ignores_body_limit() {
         let body = b"{\"large\":true}".repeat(4);
         let form = parse_form_object(
@@ -934,7 +934,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn test_parse_multipart_enforces_file_limit() {
         let boundary = "LIMIT-BOUNDARY";
         let body = format!(

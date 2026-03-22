@@ -421,7 +421,6 @@ def generate_docs_src_versions_for_file(file_path: Path) -> None:
                 "--target-version",
                 target_version,
                 "--fix",
-                "--unsafe-fixes",
                 "-",
             ],
             input=base_content.encode("utf-8"),

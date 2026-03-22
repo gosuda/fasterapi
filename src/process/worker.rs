@@ -13,6 +13,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyNone, PyTuple};
 
 use super::signals::{setup_signal_handlers, wait_for_signal};
+use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGTERM};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_GRACEFUL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -319,7 +320,8 @@ impl Worker {
     pub(crate) fn run_process(&mut self, py: Python<'_>) -> PyResult<()> {
         setup_signal_handlers()?;
         self.pid = process::id();
-        self.ppid = nix::unistd::getppid().as_raw().cast_unsigned();
+        self.ppid =
+            rustix::process::getppid().map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned());
         self.alive = true;
         self.booted = false;
         self.aborted = false;
@@ -344,13 +346,11 @@ impl Worker {
         run_result?;
 
         while self.alive && !self.max_requests_reached() {
-            match wait_for_signal() {
-                nix::sys::signal::Signal::SIGTERM
-                | nix::sys::signal::Signal::SIGINT
-                | nix::sys::signal::Signal::SIGHUP => {
-                    self.alive = false;
-                }
-                _ => self.notify()?,
+            let sig = wait_for_signal();
+            if sig == SIGTERM || sig == SIGINT || sig == SIGHUP {
+                self.alive = false;
+            } else {
+                self.notify()?;
             }
         }
 
@@ -517,7 +517,7 @@ mod tests {
             );
             let none = py_none(py);
             let mut worker = Worker::from_parts(py, none.clone_ref(py), config).unwrap();
-            worker.last_heartbeat = Instant::now() - Duration::from_secs(2);
+            worker.last_heartbeat = Instant::now().checked_sub(Duration::from_secs(2)).unwrap();
             assert!(worker.timed_out_at(Instant::now()));
         });
     }

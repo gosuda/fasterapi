@@ -5,10 +5,11 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use nix::errno::Errno;
-use nix::sys::signal::{Signal, kill};
-use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
-use nix::unistd::{ForkResult, Gid, Pid, Uid, fork, getegid, geteuid, setgid, setuid};
+use rustix::io::Errno;
+use rustix::process::{self as rprocess, Gid, Pid, Signal, Uid, WaitOptions};
+use rustix::runtime::Fork;
+use rustix::thread::{set_thread_gid, set_thread_uid};
+use signal_hook::consts::signal::{SIGCHLD, SIGHUP, SIGINT, SIGTERM};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyNone;
@@ -97,7 +98,7 @@ fn unique_notify_path(parent_pid: u32, age: u64) -> PathBuf {
     std::env::temp_dir().join(format!("fasterapi-worker-{parent_pid}-{age}.heartbeat"))
 }
 
-fn spawn_signal_listener() -> Receiver<Signal> {
+fn spawn_signal_listener() -> Receiver<i32> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         loop {
@@ -149,15 +150,15 @@ fn drop_privileges_from_config(py: Python<'_>, config: &Py<PyAny>) -> PyResult<(
     let configured_user_id = configured_id(py, config, &["uid", "user"])?;
 
     if let Some(gid) = configured_group_id {
-        if gid != getegid().as_raw() {
-            setgid(Gid::from_raw(gid))
+        if gid != rprocess::getegid().as_raw() {
+            set_thread_gid(Gid::from_raw(gid))
                 .map_err(|err| runtime_error(format!("setgid failed: {err}")))?;
         }
     }
 
     if let Some(uid) = configured_user_id {
-        if uid != geteuid().as_raw() {
-            setuid(Uid::from_raw(uid))
+        if uid != rprocess::geteuid().as_raw() {
+            set_thread_uid(Uid::from_raw(uid))
                 .map_err(|err| runtime_error(format!("setuid failed: {err}")))?;
         }
     }
@@ -213,18 +214,15 @@ impl Arbiter {
 
     fn reap_workers(&mut self) -> PyResult<()> {
         loop {
-            match waitpid(None, Some(WaitPidFlag::WNOHANG)) {
-                Ok(WaitStatus::StillAlive) => return Ok(()),
-                Ok(WaitStatus::Exited(pid, _) | WaitStatus::Signaled(pid, _, _)) => {
-                    self.remove_worker(pid);
+            match rprocess::waitpid(None, WaitOptions::NOHANG) {
+                Ok(None) => return Ok(()),
+                Ok(Some((pid, status))) => {
+                    if status.exited() || status.signaled() {
+                        self.remove_worker(pid);
+                    }
+                    // stopped/continued: ignore
                 }
-                Ok(
-                    WaitStatus::Stopped(_, _)
-                    | WaitStatus::PtraceEvent(_, _, _)
-                    | WaitStatus::PtraceSyscall(_)
-                    | WaitStatus::Continued(_),
-                ) => {}
-                Err(Errno::ECHILD) => {
+                Err(Errno::CHILD) => {
                     self.workers.clear();
                     return Ok(());
                 }
@@ -234,10 +232,11 @@ impl Arbiter {
     }
 
     fn send_signal(pid: Pid, signal: Signal) -> PyResult<()> {
-        match kill(pid, signal) {
-            Ok(()) | Err(Errno::ESRCH) => Ok(()),
+        match rprocess::kill_process(pid, signal) {
+            Ok(()) | Err(Errno::SRCH) => Ok(()),
             Err(err) => Err(runtime_error(format!(
-                "failed to signal worker {pid}: {err}"
+                "failed to signal worker {}: {err}",
+                pid.as_raw_nonzero()
             ))),
         }
     }
@@ -254,8 +253,8 @@ impl Arbiter {
             thread::sleep(Duration::from_millis(50));
         }
 
-        if !self.workers.is_empty() && signal != Signal::SIGKILL {
-            self.stop_with_signal(Signal::SIGKILL)?;
+        if !self.workers.is_empty() && signal != Signal::KILL {
+            self.stop_with_signal(Signal::KILL)?;
         }
 
         Ok(())
@@ -275,10 +274,10 @@ impl Arbiter {
                 None => {
                     worker.shutting_down = true;
                     worker.timeout_started_at = Some(now);
-                    Self::send_signal(worker.pid, Signal::SIGTERM)?;
+                    Self::send_signal(worker.pid, Signal::TERM)?;
                 }
                 Some(started) if now.duration_since(started) >= self.graceful_timeout => {
-                    Self::send_signal(worker.pid, Signal::SIGKILL)?;
+                    Self::send_signal(worker.pid, Signal::KILL)?;
                 }
                 Some(_) => {}
             }
@@ -294,7 +293,7 @@ impl Arbiter {
                 .map_err(|err| runtime_error(format!("pidfile rewrite failed: {err}")))?;
         }
         call_optional_hook(py, &self.config, "on_reload", &[])?;
-        self.stop_with_signal(Signal::SIGTERM)?;
+        self.stop_with_signal(Signal::TERM)?;
         self.spawn_missing_workers(py)
     }
 
@@ -345,13 +344,13 @@ impl Arbiter {
             self.spawn_missing_workers(py)?;
 
             match signals.recv_timeout(SIGNAL_POLL_INTERVAL) {
-                Ok(Signal::SIGTERM | Signal::SIGINT) => {
+                Ok(sig) if sig == SIGTERM || sig == SIGINT => {
                     self.stopping = true;
                     self.stop()?;
                     break;
                 }
-                Ok(Signal::SIGHUP) => self.reload_workers(py)?,
-                Ok(Signal::SIGCHLD) => {
+                Ok(sig) if sig == SIGHUP => self.reload_workers(py)?,
+                Ok(sig) if sig == SIGCHLD => {
                     self.reap_workers()?;
                     self.spawn_missing_workers(py)?;
                 }
@@ -364,6 +363,7 @@ impl Arbiter {
         Ok(())
     }
 
+    #[allow(unsafe_code)] // fork() is inherently unsafe POSIX FFI — no safe alternative exists
     fn spawn_worker(&mut self, py: Python<'_>) -> PyResult<()> {
         self.next_worker_age = self.next_worker_age.saturating_add(1);
         let age = self.next_worker_age;
@@ -374,13 +374,13 @@ impl Arbiter {
         match py.detach(|| {
             // SAFETY: `fork()` runs with the GIL detached so the child does not inherit a
             // locked interpreter state from another Python thread before it re-enters Python.
-            unsafe { fork() }
+            unsafe { rustix::runtime::kernel_fork() }
         }) {
-            Ok(ForkResult::Parent { child }) => {
+            Ok(Fork::ParentOf(child)) => {
                 self.workers.push(WorkerRecord::new(child, notify_path));
                 Ok(())
             }
-            Ok(ForkResult::Child) => {
+            Ok(Fork::Child(_)) => {
                 let child_result = (|| -> PyResult<()> {
                     drop_privileges_from_config(py, &self.config)?;
                     let mut worker =
@@ -419,7 +419,7 @@ impl Arbiter {
 
     fn stop(&mut self) -> PyResult<()> {
         self.stopping = true;
-        self.stop_with_signal(Signal::SIGTERM)
+        self.stop_with_signal(Signal::TERM)
     }
 }
 
@@ -460,7 +460,7 @@ mod tests {
             (super::super::worker::now_millis() - 5_000).to_string(),
         )
         .unwrap();
-        let worker = WorkerRecord::new(Pid::from_raw(1234), path.clone());
+        let worker = WorkerRecord::new(Pid::from_raw(1234).unwrap(), path.clone());
         assert!(worker.is_timed_out(Duration::from_secs(1)));
         fs::remove_file(path).unwrap();
     }
@@ -480,7 +480,7 @@ mod tests {
             .unwrap();
             arbiter
                 .workers
-                .push(WorkerRecord::new(Pid::from_raw(999_999), path.clone()));
+                .push(WorkerRecord::new(Pid::from_raw(999_999).unwrap(), path.clone()));
             arbiter.manage_timeouts().unwrap();
             assert!(arbiter.workers[0].shutting_down);
             assert!(arbiter.workers[0].timeout_started_at.is_some());

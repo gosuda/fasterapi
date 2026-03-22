@@ -341,6 +341,21 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+impl std::fmt::Debug for CORSMiddleware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CORSMiddleware")
+            .field("allow_origins", &self.allow_origins)
+            .field("allow_methods", &self.allow_methods)
+            .field("allow_headers", &self.allow_headers)
+            .field("allow_credentials", &self.allow_credentials)
+            .field("expose_headers", &self.expose_headers)
+            .field("max_age", &self.max_age)
+            .field("allow_all_origins", &self.allow_all_origins)
+            .field("allow_all_headers", &self.allow_all_headers)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -811,20 +826,5 @@ async def app(scope, receive, send):
             get_header(&headers, "content-length").as_deref(),
             Some(&body.len().to_string() as &str)
         );
-    }
-}
-
-impl std::fmt::Debug for CORSMiddleware {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CORSMiddleware")
-            .field("allow_origins", &self.allow_origins)
-            .field("allow_methods", &self.allow_methods)
-            .field("allow_headers", &self.allow_headers)
-            .field("allow_credentials", &self.allow_credentials)
-            .field("expose_headers", &self.expose_headers)
-            .field("max_age", &self.max_age)
-            .field("allow_all_origins", &self.allow_all_origins)
-            .field("allow_all_headers", &self.allow_all_headers)
-            .finish_non_exhaustive()
     }
 }

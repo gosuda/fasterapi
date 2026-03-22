@@ -1,8 +1,7 @@
 use std::convert::Infallible;
-use std::mem::MaybeUninit;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use anyhow::{Context, anyhow};
 use bytes::Bytes;
@@ -60,33 +59,8 @@ fn sanitize_header_bytes(value: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-fn http_date_header() -> anyhow::Result<String> {
-    let unix_seconds: nix::libc::time_t = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .context("system clock is before the unix epoch")?
-        .as_secs()
-        .cast_signed();
-    let mut broken_down = MaybeUninit::<nix::libc::tm>::zeroed();
-    let result = unsafe { nix::libc::gmtime_r(&raw const unix_seconds, broken_down.as_mut_ptr()) };
-    if result.is_null() {
-        return Err(anyhow!("gmtime_r failed while formatting the date header"));
-    }
-    let broken_down = unsafe { broken_down.assume_init() };
-    let mut buffer = [0u8; 64];
-    let written = unsafe {
-        nix::libc::strftime(
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            c"%a, %d %b %Y %H:%M:%S GMT".as_ptr(),
-            &raw const broken_down,
-        )
-    };
-    if written == 0 {
-        return Err(anyhow!("strftime could not format an RFC 7231 date"));
-    }
-    std::str::from_utf8(&buffer[..written])
-        .map(str::to_owned)
-        .context("date header was not valid UTF-8")
+fn http_date_header() -> String {
+    httpdate::HttpDate::from(SystemTime::now()).to_string()
 }
 
 fn default_response_headers(
@@ -104,7 +78,7 @@ fn default_response_headers(
         && !string_headers_contain(&headers, "date")
         && !header_pairs_contain(response_headers, "date")
     {
-        headers.push((String::from("date"), http_date_header()?));
+        headers.push((String::from("date"), http_date_header()));
     }
     Ok(headers)
 }

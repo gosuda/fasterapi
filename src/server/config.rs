@@ -361,7 +361,7 @@ mod tests {
             true,
             None,
         );
-        let debug_str = format!("{:?}", config);
+        let debug_str = format!("{config:?}");
         assert!(debug_str.contains("ServerConfig"));
         assert!(debug_str.contains("host: \"127.0.0.1\""));
         assert!(debug_str.contains("timeout_notify: 30"));

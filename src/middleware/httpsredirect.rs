@@ -181,10 +181,15 @@ mod tests {
         scope: Py<PyAny>,
         receive: Py<PyAny>,
         send: Py<PyAny>,
-) -> PyResult<Py<PyAny>> {
+    ) -> PyResult<Py<PyAny>> {
         let middleware = Py::new(py, middleware)?;
         let args = PyTuple::new(py, [scope, receive, send])?;
-        crate::server::run_in_event_loop(py, middleware.bind(py).clone().into_any(), args, PyDict::new(py))
+        crate::server::run_in_event_loop(
+            py,
+            middleware.bind(py).clone().into_any(),
+            args,
+            PyDict::new(py),
+        )
     }
 
     fn capture_send(py: Python<'_>) -> PyResult<(Py<PyAny>, Py<PyList>)> {
@@ -194,13 +199,13 @@ mod tests {
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def send(message):
     copied = dict(message)
     if 'headers' in copied:
         copied['headers'] = list(copied['headers'])
     messages.append(copied)
-"#,
+",
                 &locals,
             ),
         )?;
@@ -216,10 +221,10 @@ async def send(message):
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def receive():
     return {'type': 'http.request', 'body': b'', 'more_body': False}
-"#,
+",
                 &locals,
             ),
         )?;
@@ -236,10 +241,10 @@ async def receive():
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def app(scope, receive, send):
     seen.append(dict(scope))
-"#,
+",
                 &locals,
             ),
         )?;
@@ -296,7 +301,7 @@ async def app(scope, receive, send):
             call_middleware(py, middleware, request_scope, receive, send)?;
 
             let captured: Vec<Py<PyAny>> =
-                messages.bind(py).iter().map(|item| item.unbind()).collect();
+                messages.bind(py).iter().map(pyo3::Bound::unbind).collect();
             assert_eq!(captured.len(), 2);
             assert_eq!(message_type(py, &captured[0])?, "http.response.start");
             assert_eq!(message_status(py, &captured[0])?, 307);
@@ -331,7 +336,7 @@ async def app(scope, receive, send):
             call_middleware(py, middleware, request_scope, receive, send)?;
 
             let captured: Vec<Py<PyAny>> =
-                messages.bind(py).iter().map(|item| item.unbind()).collect();
+                messages.bind(py).iter().map(pyo3::Bound::unbind).collect();
             let headers = message_headers(py, &captured[0])?;
             assert_eq!(
                 get_header(&headers, "location").as_deref(),

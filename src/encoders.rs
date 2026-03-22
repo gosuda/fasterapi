@@ -447,7 +447,7 @@ class Color(enum.Enum):
             let d = PyDict::new(py);
             d.set_item("name", "Firulais").unwrap();
             d.set_item("owner", "Foo").unwrap();
-            let inc = PySet::new(py, &["name"]).unwrap();
+            let inc = PySet::new(py, ["name"]).unwrap();
             let result = encode_value(
                 py,
                 d.as_any(),
@@ -473,7 +473,7 @@ class Color(enum.Enum):
             let d = PyDict::new(py);
             d.set_item("name", "Firulais").unwrap();
             d.set_item("owner", "Foo").unwrap();
-            let exc = PySet::new(py, &["owner"]).unwrap();
+            let exc = PySet::new(py, ["owner"]).unwrap();
             let result = encode_value(
                 py,
                 d.as_any(),
@@ -553,7 +553,7 @@ class Color(enum.Enum):
     #[test]
     fn test_set_encoding() {
         Python::attach(|py| {
-            let s = PySet::new(py, &["a"]).unwrap();
+            let s = PySet::new(py, ["a"]).unwrap();
             let result =
                 encode_value(py, s.as_any(), None, None, true, false, false, false, None).unwrap();
             let rl: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();
@@ -739,7 +739,7 @@ class Color(enum.Enum):
     #[test]
     fn test_frozenset_encoding() {
         Python::attach(|py| {
-            let fs = PyFrozenSet::new(py, &[1i64]).unwrap();
+            let fs = PyFrozenSet::new(py, [1i64]).unwrap();
             let result =
                 encode_value(py, fs.as_any(), None, None, true, false, false, false, None).unwrap();
             let rl: &Bound<'_, PyList> = result.bind(py).cast_exact().unwrap();

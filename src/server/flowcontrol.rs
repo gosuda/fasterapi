@@ -49,7 +49,9 @@ impl FlowControl {
             self.pause_writing_inner();
             return true;
         }
-        if self.write_paused_signal.load(Ordering::Acquire) && buffered_bytes <= self.low_water_limit {
+        if self.write_paused_signal.load(Ordering::Acquire)
+            && buffered_bytes <= self.low_water_limit
+        {
             self.resume_writing_inner();
         }
         false

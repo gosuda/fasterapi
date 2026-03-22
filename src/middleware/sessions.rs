@@ -371,6 +371,19 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+impl std::fmt::Debug for SessionMiddleware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionMiddleware")
+            .field("session_cookie", &self.session_cookie)
+            .field("max_age", &self.max_age)
+            .field("path", &self.path)
+            .field("same_site", &self.same_site)
+            .field("https_only", &self.https_only)
+            .field("domain", &self.domain)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,10 +452,10 @@ mod tests {
         exec(
             py,
             globals,
-            r#"
+            r"
 async def invoke(middleware, scope, receive, send):
     await middleware(scope, receive, send)
-"#,
+",
         );
 
         let invoke = globals.get_item("invoke").unwrap().unwrap();
@@ -457,7 +470,7 @@ async def invoke(middleware, scope, receive, send):
         run_awaitable(py, &awaitable);
     }
 
-    fn http_scope<'py>(py: Python<'py>, headers: Vec<(Vec<u8>, Vec<u8>)>) -> Bound<'py, PyDict> {
+    fn http_scope(py: Python<'_>, headers: Vec<(Vec<u8>, Vec<u8>)>) -> Bound<'_, PyDict> {
         let scope = PyDict::new(py);
         scope.set_item("type", "http").unwrap();
         scope.set_item("method", "GET").unwrap();
@@ -775,18 +788,5 @@ async def app(scope, receive, send):
             assert_eq!(set_cookie.len(), 1);
             assert!(set_cookie[0].contains("Max-Age=0"));
         });
-    }
-}
-
-impl std::fmt::Debug for SessionMiddleware {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SessionMiddleware")
-            .field("session_cookie", &self.session_cookie)
-            .field("max_age", &self.max_age)
-            .field("path", &self.path)
-            .field("same_site", &self.same_site)
-            .field("https_only", &self.https_only)
-            .field("domain", &self.domain)
-            .finish_non_exhaustive()
     }
 }

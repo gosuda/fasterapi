@@ -778,13 +778,13 @@ mod tests {
     fn test_parse_cookies_no_equals() {
         // When there's no '=', split_once returns None => key="", value=chunk
         let result = parse_cookies("name");
-        assert_eq!(result, vec![(String::from(""), String::from("name"))]);
+        assert_eq!(result, vec![(String::new(), String::from("name"))]);
     }
 
     #[test]
     fn test_parse_cookies_empty_value() {
         let result = parse_cookies("a=");
-        assert_eq!(result, vec![(String::from("a"), String::from(""))]);
+        assert_eq!(result, vec![(String::from("a"), String::new())]);
     }
 
     #[test]
@@ -819,7 +819,7 @@ mod tests {
     #[test]
     fn test_query_params_no_value() {
         let qp = QueryParams::from_bytes(b"key");
-        assert_eq!(qp.first_value("key"), Some(String::from("")));
+        assert_eq!(qp.first_value("key"), Some(String::new()));
     }
 
     #[test]
@@ -914,7 +914,7 @@ mod tests {
     #[test]
     fn test_query_params_empty_value() {
         let qp = QueryParams::from_bytes(b"key=");
-        assert_eq!(qp.first_value("key"), Some(String::from("")));
+        assert_eq!(qp.first_value("key"), Some(String::new()));
     }
 
     // ── Headers ───────────────────────────────────────────────────────────

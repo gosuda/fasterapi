@@ -213,7 +213,6 @@ pub struct Router {
 
 #[pymethods]
 impl Router {
-
     #[new]
     #[pyo3(signature = (*, redirect_slashes=true, default_response=None))]
     fn new(redirect_slashes: bool, default_response: Option<Py<PyAny>>) -> Self {

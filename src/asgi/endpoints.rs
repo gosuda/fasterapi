@@ -2,10 +2,10 @@ use pyo3::exceptions::{PyAttributeError, PyKeyError, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyModule, PyNone};
 
-use crate::exceptions::HTTPException;
-use crate::server::await_python_awaitable;
 use super::request::Request;
 use super::response::PlainTextResponse;
+use crate::exceptions::HTTPException;
+use crate::server::await_python_awaitable;
 
 const WS_NORMAL_CLOSURE: u16 = 1000;
 const WS_UNSUPPORTED_DATA: u16 = 1003;
@@ -141,7 +141,9 @@ fn method_not_allowed_result(
     headers.set_item("Allow", allow.join(", "))?;
 
     if scope_has_app(py, scope)? {
-        let exc = py.get_type::<HTTPException>().call1((405, py.None(), headers))?;
+        let exc = py
+            .get_type::<HTTPException>()
+            .call1((405, py.None(), headers))?;
         return Err(PyErr::from_value(exc));
     }
 

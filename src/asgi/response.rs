@@ -39,12 +39,12 @@ fn extract_headers(py: Python<'_>, headers: Option<Py<PyAny>>) -> PyResult<Vec<(
             .map(|item| {
                 let item = item?;
                 let mut pair = PyIterator::from_object(&item)?;
-                let key = pair
-                    .next()
-                    .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
-                let value = pair
-                    .next()
-                    .ok_or_else(|| PyRuntimeError::new_err("header pair must contain two items"))??;
+                let key = pair.next().ok_or_else(|| {
+                    PyRuntimeError::new_err("header pair must contain two items")
+                })??;
+                let value = pair.next().ok_or_else(|| {
+                    PyRuntimeError::new_err("header pair must contain two items")
+                })??;
                 Ok((key.extract::<String>()?, value.extract::<String>()?))
             })
             .collect()

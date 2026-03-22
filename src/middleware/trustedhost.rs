@@ -236,10 +236,15 @@ mod tests {
         scope: Py<PyAny>,
         receive: Py<PyAny>,
         send: Py<PyAny>,
-) -> PyResult<Py<PyAny>> {
+    ) -> PyResult<Py<PyAny>> {
         let middleware = Py::new(py, middleware)?;
         let args = PyTuple::new(py, [scope, receive, send])?;
-        crate::server::run_in_event_loop(py, middleware.bind(py).clone().into_any(), args, PyDict::new(py))
+        crate::server::run_in_event_loop(
+            py,
+            middleware.bind(py).clone().into_any(),
+            args,
+            PyDict::new(py),
+        )
     }
 
     fn capture_send(py: Python<'_>) -> PyResult<(Py<PyAny>, Py<PyList>)> {
@@ -249,13 +254,13 @@ mod tests {
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def send(message):
     copied = dict(message)
     if 'headers' in copied:
         copied['headers'] = list(copied['headers'])
     messages.append(copied)
-"#,
+",
                 &locals,
             ),
         )?;
@@ -273,10 +278,10 @@ async def send(message):
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def receive():
     return {'type': 'http.request', 'body': b'', 'more_body': False}
-"#,
+",
                 &locals,
             ),
         )?;
@@ -293,10 +298,10 @@ async def receive():
         py.import("builtins")?.call_method1(
             "exec",
             (
-                r#"
+                r"
 async def app(scope, receive, send):
     seen.append(dict(scope))
-"#,
+",
                 &locals,
             ),
         )?;
@@ -323,7 +328,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn allowed_host_passes_through() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -344,7 +349,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn disallowed_host_returns_400() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -358,7 +363,7 @@ async def app(scope, receive, send):
             call_middleware(py, middleware, request_scope, receive, send)?;
 
             let captured: Vec<Py<PyAny>> =
-                messages.bind(py).iter().map(|item| item.unbind()).collect();
+                messages.bind(py).iter().map(pyo3::Bound::unbind).collect();
             assert_eq!(message_status(py, &captured[0])?, 400);
             let headers = message_headers(py, &captured[0])?;
             assert_eq!(
@@ -372,7 +377,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn wildcard_subdomain_is_allowed() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -392,7 +397,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn www_redirect_redirects_to_www_host() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -406,7 +411,7 @@ async def app(scope, receive, send):
             call_middleware(py, middleware, request_scope, receive, send)?;
 
             let captured: Vec<Py<PyAny>> =
-                messages.bind(py).iter().map(|item| item.unbind()).collect();
+                messages.bind(py).iter().map(pyo3::Bound::unbind).collect();
             assert_eq!(message_status(py, &captured[0])?, 307);
             let headers = message_headers(py, &captured[0])?;
             assert_eq!(
@@ -427,7 +432,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn invalid_wildcard_pattern_is_rejected() {
         Python::initialize();
         Python::attach(|py| {

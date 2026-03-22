@@ -205,24 +205,34 @@ mod tests {
             .unwrap();
     }
 
-    fn run_in_event_loop(py: Python<'_>, globals: &Bound<'_, PyDict>, middleware: &Bound<'_, PyAny>, scope: Py<PyAny>) {
+    fn run_in_event_loop(
+        py: Python<'_>,
+        globals: &Bound<'_, PyDict>,
+        middleware: &Bound<'_, PyAny>,
+        scope: Py<PyAny>,
+    ) {
         exec(
             py,
             globals,
-            r#"
+            r"
 async def invoke(middleware, scope, receive, send):
     await middleware(scope, receive, send)
-"#,
+",
         );
 
         let invoke = globals.get_item("invoke").unwrap().unwrap();
         let awaitable = invoke
-            .call1((middleware, scope, globals.get_item("receive").unwrap().unwrap(), globals.get_item("send").unwrap().unwrap()))
+            .call1((
+                middleware,
+                scope,
+                globals.get_item("receive").unwrap().unwrap(),
+                globals.get_item("send").unwrap().unwrap(),
+            ))
             .unwrap();
         run_awaitable(py, &awaitable);
     }
 
-    fn http_scope<'py>(py: Python<'py>) -> Bound<'py, PyDict> {
+    fn http_scope(py: Python<'_>) -> Bound<'_, PyDict> {
         let scope = PyDict::new(py);
         scope.set_item("type", "http").unwrap();
         scope.set_item("method", "GET").unwrap();
@@ -358,7 +368,7 @@ async def dispatch(request, call_next):
                 &globals,
                 &middleware,
                 http_scope(py).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             assert_eq!(body_text(&messages), "dispatched");
         });
@@ -409,7 +419,7 @@ async def dispatch(request, call_next):
                 &globals,
                 &middleware,
                 http_scope(py).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             assert_eq!(body_text(&messages), "inner");
         });
@@ -459,7 +469,7 @@ class CustomMiddleware(BaseHTTPMiddleware):
                 &globals,
                 &middleware,
                 http_scope(py).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             assert_eq!(body_text(&messages), "subclass");
         });
@@ -510,7 +520,7 @@ async def dispatch(request, call_next):
                 &globals,
                 &middleware,
                 http_scope(py).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             let start = messages.get_item(0).unwrap();
             assert_eq!(

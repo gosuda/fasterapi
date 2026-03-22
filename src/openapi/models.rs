@@ -1,4 +1,3 @@
-#![allow(clippy::unsafe_derive_deserialize)]
 #![allow(clippy::struct_field_names)]
 
 use indexmap::IndexMap;

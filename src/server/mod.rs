@@ -35,14 +35,13 @@ pub(crate) async fn await_python_awaitable(awaitable: Py<PyAny>) -> PyResult<Py<
     let run_via_asyncio = || {
         Python::attach(|py| {
             let locals = PyDict::new(py);
-            py.import("builtins")?
-                .call_method1(
-                    "exec",
-                    (
-                        "async def _invoke(awaitable):\n    return await awaitable\n",
-                        &locals,
-                    ),
-                )?;
+            py.import("builtins")?.call_method1(
+                "exec",
+                (
+                    "async def _invoke(awaitable):\n    return await awaitable\n",
+                    &locals,
+                ),
+            )?;
             let coroutine = locals
                 .get_item("_invoke")?
                 .ok_or_else(|| PyKeyError::new_err("_invoke"))?
@@ -82,7 +81,10 @@ pub(crate) fn run_in_event_loop(
         .get_item("invoke")?
         .ok_or_else(|| PyKeyError::new_err("invoke"))?;
     let coroutine = invoke.call1((callable, args, kwargs))?;
-    Ok(py.import("asyncio")?.call_method1("run", (coroutine,))?.unbind())
+    Ok(py
+        .import("asyncio")?
+        .call_method1("run", (coroutine,))?
+        .unbind())
 }
 
 pub(crate) async fn call_asgi_app(
@@ -93,7 +95,11 @@ pub(crate) async fn call_asgi_app(
 ) -> PyResult<()> {
     let app = Python::attach(|py| app.clone_ref(py));
     let awaitable = Python::attach(|py| {
-        Ok::<Py<PyAny>, PyErr>(app.bind(py).call1((scope.bind(py), receive.bind(py), send.bind(py)))?.unbind())
+        Ok::<Py<PyAny>, PyErr>(
+            app.bind(py)
+                .call1((scope.bind(py), receive.bind(py), send.bind(py)))?
+                .unbind(),
+        )
     })?;
     let _ = await_python_awaitable(awaitable).await?;
     Ok(())
@@ -188,12 +194,12 @@ pub(crate) fn message_headers(py: Python<'_>, message: &Py<PyAny>) -> PyResult<V
                 .map(|item| {
                     let item = item?;
                     let mut pair = PyIterator::from_object(&item)?;
-                    let name = pair
-                        .next()
-                        .ok_or_else(|| PyKeyError::new_err("header pair must contain two items"))??;
-                    let value = pair
-                        .next()
-                        .ok_or_else(|| PyKeyError::new_err("header pair must contain two items"))??;
+                    let name = pair.next().ok_or_else(|| {
+                        PyKeyError::new_err("header pair must contain two items")
+                    })??;
+                    let value = pair.next().ok_or_else(|| {
+                        PyKeyError::new_err("header pair must contain two items")
+                    })??;
                     Ok((name.extract::<Vec<u8>>()?, value.extract::<Vec<u8>>()?))
                 })
                 .collect()

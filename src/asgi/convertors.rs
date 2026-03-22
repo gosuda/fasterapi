@@ -171,9 +171,9 @@ impl PathConvertorPy {
 
     fn convert(&self, value: &str) -> PyResult<String> {
         let convertor = PathConvertor;
-        let value = convertor
-            .convert(value)
-            .ok_or_else(|| PyRuntimeError::new_err("path convertor failed to convert string value"))?;
+        let value = convertor.convert(value).ok_or_else(|| {
+            PyRuntimeError::new_err("path convertor failed to convert string value")
+        })?;
         Ok(expect_type::<String>(value.as_ref(), "String")?.clone())
     }
 
@@ -309,7 +309,10 @@ mod tests {
         Python::attach(|py| {
             assert!(err.is_instance_of::<PyValueError>(py));
         });
-        assert!(err.to_string().contains("negative integers are not supported"));
+        assert!(
+            err.to_string()
+                .contains("negative integers are not supported")
+        );
     }
 
     #[test]
@@ -345,9 +348,10 @@ mod tests {
         Python::attach(|py| {
             assert!(err.is_instance_of::<PyValueError>(py));
         });
-        assert!(err
-            .to_string()
-            .contains("string values may not contain path separators"));
+        assert!(
+            err.to_string()
+                .contains("string values may not contain path separators")
+        );
     }
 
     struct ConstantConvertor;
