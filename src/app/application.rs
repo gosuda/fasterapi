@@ -1148,11 +1148,30 @@ impl FasterAPIApp {
         self.router.bind(py).getattr("routes").map(|r| r.unbind())
     }
 
-    /// Webhooks router (optional, lazily created).
+    /// Webhooks router (lazily created on first access).
     #[getter]
-    fn webhooks(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        // Return None if no webhooks router exists
-        Ok(py.None().into_any())
+    fn webhooks(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        // Check extra_attrs for a cached webhooks router
+        if let Some(extra) = &self.extra_attrs {
+            let dict = extra.bind(py).cast::<PyDict>()?;
+            if let Some(val) = dict.get_item("_webhooks")? {
+                return Ok(val.unbind());
+            }
+        }
+        // Create a new APIRouter for webhooks
+        let router_cls = py.import("fasterapi._core.app")?.getattr("APIRouter")?;
+        let webhooks = router_cls.call0()?;
+        // Cache it
+        let dict = match &self.extra_attrs {
+            Some(d) => d.bind(py).cast::<PyDict>()?.clone(),
+            None => {
+                let d = PyDict::new(py);
+                self.extra_attrs = Some(d.clone().into_any().unbind());
+                d
+            }
+        };
+        dict.set_item("_webhooks", &webhooks)?;
+        Ok(webhooks.unbind())
     }
 
     // -----------------------------------------------------------------
