@@ -1145,7 +1145,7 @@ impl FasterAPIApp {
     /// Returns the list of routes from the underlying router.
     #[getter]
     fn routes(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        self.router.bind(py).getattr("routes").map(|r| r.unbind())
+        self.router.bind(py).getattr("routes").map(pyo3::Bound::unbind)
     }
 
     /// Webhooks router (lazily created on first access).
@@ -1162,13 +1162,10 @@ impl FasterAPIApp {
         let router_cls = py.import("fasterapi._core.app")?.getattr("APIRouter")?;
         let webhooks = router_cls.call0()?;
         // Cache it
-        let dict = match &self.extra_attrs {
-            Some(d) => d.bind(py).cast::<PyDict>()?.clone(),
-            None => {
-                let d = PyDict::new(py);
-                self.extra_attrs = Some(d.clone().into_any().unbind());
-                d
-            }
+        let dict = if let Some(d) = &self.extra_attrs { d.bind(py).cast::<PyDict>()?.clone() } else {
+            let d = PyDict::new(py);
+            self.extra_attrs = Some(d.clone().into_any().unbind());
+            d
         };
         dict.set_item("_webhooks", &webhooks)?;
         Ok(webhooks.unbind())
@@ -1181,7 +1178,7 @@ impl FasterAPIApp {
     fn openapi(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         // If user overrode `app.openapi = custom_func`, call that instead.
         if let Some(ovr) = &self.openapi_override {
-            return ovr.bind(py).call0().map(|r| r.unbind());
+            return ovr.bind(py).call0().map(pyo3::Bound::unbind);
         }
         if let Some(schema) = self.openapi_schema.as_ref() {
             return Ok(schema.clone_ref(py));
@@ -1306,13 +1303,10 @@ impl FasterAPIApp {
             }
             _ => {
                 // Store in extra_attrs dict
-                let dict = match &self.extra_attrs {
-                    Some(d) => d.bind(py).cast::<PyDict>()?.clone(),
-                    None => {
-                        let d = PyDict::new(py);
-                        self.extra_attrs = Some(d.clone().into_any().unbind());
-                        d
-                    }
+                let dict = if let Some(d) = &self.extra_attrs { d.bind(py).cast::<PyDict>()?.clone() } else {
+                    let d = PyDict::new(py);
+                    self.extra_attrs = Some(d.clone().into_any().unbind());
+                    d
                 };
                 dict.set_item(name, value)?;
                 Ok(())

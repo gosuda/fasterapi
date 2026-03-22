@@ -998,9 +998,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires the Python facade integration environment"]
     fn test_load_route_helper() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        Python::initialize();
+        Python::attach(|py| {
             let helper = load_route_helper(py).expect("helper module should load");
             // Verify key symbols exist
             assert!(helper.getattr("get_request_handler").is_ok());
