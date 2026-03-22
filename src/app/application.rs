@@ -1231,14 +1231,35 @@ impl FasterAPIApp {
 
         // Apply middleware in reverse order (outermost last → first in stack).
         for record in self.middleware_stack.iter().rev() {
-            let record_dict = record.bind(py).cast::<PyDict>()?;
-            let mw_class = record_dict.get_item("class")?.expect("middleware class");
-            let mw_options = record_dict
-                .get_item("options")?
-                .expect("middleware options");
-            let mw_options_dict = mw_options.cast::<PyDict>()?;
-            mw_options_dict.set_item("app", app.bind(py))?;
-            app = mw_class.call((), Some(mw_options_dict))?.unbind();
+            let bound = record.bind(py);
+            // Support both Starlette Middleware objects (cls, args, kwargs)
+            // and legacy dict format {"class": cls, "options": kwargs}.
+            if let Ok(dict) = bound.cast::<PyDict>() {
+                let mw_class = dict.get_item("class")?.expect("middleware class");
+                let mw_options = dict.get_item("options")?.expect("middleware options");
+                let mw_options_dict = mw_options.cast::<PyDict>()?;
+                mw_options_dict.set_item("app", app.bind(py))?;
+                app = mw_class.call((), Some(mw_options_dict))?.unbind();
+            } else {
+                // Starlette Middleware: iter -> (cls, args, kwargs)
+                let items: Vec<Bound<'_, PyAny>> =
+                    bound.try_iter()?.collect::<PyResult<Vec<_>>>()?;
+                if items.len() == 3 {
+                    let mw_class = &items[0];
+                    let kwargs = items[2].cast::<PyDict>()?;
+                    kwargs.set_item("app", app.bind(py))?;
+                    app = mw_class.call((), Some(kwargs))?.unbind();
+                } else if items.len() == 2 {
+                    let mw_class = &items[0];
+                    let kwargs = items[1].cast::<PyDict>()?;
+                    kwargs.set_item("app", app.bind(py))?;
+                    app = mw_class.call((), Some(kwargs))?.unbind();
+                } else {
+                    return Err(pyo3::exceptions::PyValueError::new_err(
+                        "middleware entry must be dict or iterable of (cls, args, kwargs)",
+                    ));
+                }
+            }
         }
 
         self.built_middleware = Some(app.clone_ref(py));

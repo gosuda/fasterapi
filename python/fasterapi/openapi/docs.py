@@ -9,5 +9,5 @@ __all__ = [
     "swagger_ui_default_parameters",
 ]
 
-# Use vendored FastAPI docs (returns HTMLResponse, not str).
+# Vendored FastAPI docs as primary (has correct default URLs in signature).
 globals().update(export_symbols("fastapi.openapi.docs", "fasterapi._core.openapi", __all__))

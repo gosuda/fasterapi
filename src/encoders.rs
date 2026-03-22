@@ -39,6 +39,15 @@ fn encode_value(
         }
     }
 
+    // 1b. PydanticUndefined → None.
+    if let Ok(pc) = py.import("pydantic_core") {
+        if let Ok(undef) = pc.getattr("PydanticUndefined") {
+            if obj.is(&undef) {
+                return Ok(py.None());
+            }
+        }
+    }
+
     // 2. None
     if obj.is_none() {
         return Ok(py.None());
@@ -257,7 +266,11 @@ fn encode_value(
         );
     }
 
-    Ok(obj.str()?.into_any().unbind())
+    // Unsupported type — raise ValueError.
+    Err(pyo3::exceptions::PyValueError::new_err(format!(
+        "{} is not JSON serializable",
+        obj.get_type().qualname()?,
+    )))
 }
 
 /// Try to coerce a Python object (set, dict, or iterable) into a `PySet` for

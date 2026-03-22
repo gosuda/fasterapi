@@ -264,9 +264,45 @@ pub fn get_swagger_ui_oauth2_redirect_html() -> String {
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Register raw string-returning functions.
     m.add_function(wrap_pyfunction!(get_swagger_ui_html, m)?)?;
     m.add_function(wrap_pyfunction!(get_redoc_html, m)?)?;
     m.add_function(wrap_pyfunction!(get_swagger_ui_oauth2_redirect_html, m)?)?;
+
+    // Wrap them with HTMLResponse wrappers for FastAPI API compat.
+    let py = m.py();
+    let code = std::ffi::CString::new(
+        "from starlette.responses import HTMLResponse\n\
+         import functools\n\
+         _orig_swagger = get_swagger_ui_html\n\
+         _orig_redoc = get_redoc_html\n\
+         _orig_oauth2 = get_swagger_ui_oauth2_redirect_html\n\
+         @functools.wraps(_orig_swagger)\n\
+         def get_swagger_ui_html(**kw): return HTMLResponse(_orig_swagger(**kw))\n\
+         @functools.wraps(_orig_redoc)\n\
+         def get_redoc_html(**kw): return HTMLResponse(_orig_redoc(**kw))\n\
+         @functools.wraps(_orig_oauth2)\n\
+         def get_swagger_ui_oauth2_redirect_html(): return HTMLResponse(_orig_oauth2())\n",
+    )
+    .expect("no NUL");
+    // Run using module dict as namespace.
+    let ns = pyo3::types::PyDict::new(py);
+    for name in [
+        "get_swagger_ui_html",
+        "get_redoc_html",
+        "get_swagger_ui_oauth2_redirect_html",
+    ] {
+        ns.set_item(name, m.getattr(name)?)?;
+    }
+    py.run(code.as_c_str(), Some(&ns), Some(&ns))?;
+    for name in [
+        "get_swagger_ui_html",
+        "get_redoc_html",
+        "get_swagger_ui_oauth2_redirect_html",
+    ] {
+        m.setattr(name, ns.get_item(name)?.expect("wrapper func"))?;
+    }
+
     Ok(())
 }
 
