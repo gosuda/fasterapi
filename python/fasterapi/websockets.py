@@ -4,4 +4,5 @@ from ._vendor import export_symbols
 
 __all__ = ["WebSocket", "WebSocketDisconnect", "WebSocketState"]
 
-globals().update(export_symbols("fasterapi._core.asgi", "starlette.websockets", __all__))
+# Use starlette types for user-facing annotations (DI system recognizes them).
+globals().update(export_symbols("starlette.websockets", "fastapi.websockets", __all__))

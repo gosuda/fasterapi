@@ -127,6 +127,18 @@ from starlette.routing import compile_path, get_name, Match
 from starlette._exception_handler import wrap_app_handling_exceptions
 from starlette import routing as starlette_routing
 
+# Import Rust-backed types for isinstance checks against return annotations.
+# These are NOT starlette subclasses, so we must check them separately.
+try:
+    import fasterapi._core as _rust_core
+    _RUST_RESPONSE_TYPES = (
+        getattr(_rust_core.asgi, 'Response', type(None)),
+        getattr(_rust_core.asgi, 'Request', type(None)),
+        getattr(_rust_core.asgi, 'WebSocket', type(None)),
+    )
+except Exception:
+    _RUST_RESPONSE_TYPES = ()
+
 try:
     from fastapi import params
 except ImportError:
@@ -612,7 +624,8 @@ class APIRoute(starlette_routing.Route):
         # Response model → response field
         if _response_model_default:
             return_annotation = get_typed_return_annotation(endpoint)
-            if lenient_issubclass(return_annotation, Response):
+            if (lenient_issubclass(return_annotation, Response)
+                    or lenient_issubclass(return_annotation, _RUST_RESPONSE_TYPES)):
                 self.response_model = None
             else:
                 self.response_model = return_annotation

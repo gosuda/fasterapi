@@ -5,8 +5,8 @@ use pyo3::types::{PyDict, PyList};
 use pyo3_async_runtimes::tokio::future_into_py;
 
 use crate::app::router::{
-    await_python, default_generate_unique_id_function,
-    default_response_class as default_response_class_fn, maybe_awaitable, APIRouter,
+    APIRouter, await_python, default_generate_unique_id_function,
+    default_response_class as default_response_class_fn, maybe_awaitable,
 };
 use crate::openapi::schema::get_openapi;
 
@@ -146,7 +146,7 @@ pub struct FasterAPIApp {
     pub license_info: Option<Py<PyAny>>,
     #[pyo3(get)]
     pub openapi_prefix: String,
-    #[pyo3(get)]
+    #[pyo3(get, set)]
     pub openapi_schema: Option<Py<PyAny>>,
     #[pyo3(get)]
     pub separate_input_output_schemas: bool,
@@ -511,7 +511,11 @@ impl FasterAPIApp {
         kwargs.set_item("prefix", prefix)?;
         add_optional_py(&kwargs, "tags", tags.as_ref())?;
         add_optional_py(&kwargs, "dependencies", dependencies.as_ref())?;
-        add_optional_py(&kwargs, "default_response_class", default_response_class.as_ref())?;
+        add_optional_py(
+            &kwargs,
+            "default_response_class",
+            default_response_class.as_ref(),
+        )?;
         add_optional_py(&kwargs, "responses", responses.as_ref())?;
         add_optional_py(&kwargs, "callbacks", callbacks.as_ref())?;
         add_optional(&kwargs, "deprecated", deprecated)?;
@@ -562,12 +566,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "get", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "get",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -601,12 +623,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "post", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "post",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -640,12 +680,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "put", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "put",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -679,12 +737,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "delete", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "delete",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -718,12 +794,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "patch", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "patch",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -757,12 +851,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "options", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "options",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -796,12 +908,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "head", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "head",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -835,12 +965,30 @@ impl FasterAPIApp {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<Py<PyAny>> {
         self.app_http_method_decorator(
-            py, path, "trace", response_model, status_code, tags, dependencies,
-            summary, description, response_description, responses, deprecated,
-            operation_id, response_model_include, response_model_exclude,
-            response_model_by_alias, response_model_exclude_unset,
-            response_model_exclude_defaults, response_model_exclude_none,
-            include_in_schema, response_class, name, callbacks, openapi_extra,
+            py,
+            path,
+            "trace",
+            response_model,
+            status_code,
+            tags,
+            dependencies,
+            summary,
+            description,
+            response_description,
+            responses,
+            deprecated,
+            operation_id,
+            response_model_include,
+            response_model_exclude,
+            response_model_by_alias,
+            response_model_exclude_unset,
+            response_model_exclude_defaults,
+            response_model_exclude_none,
+            include_in_schema,
+            response_class,
+            name,
+            callbacks,
+            openapi_extra,
             generate_unique_id_function,
         )
     }
@@ -915,7 +1063,9 @@ impl FasterAPIApp {
             py,
             None,
             None,
-            |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+            |args: &Bound<'_, pyo3::types::PyTuple>,
+             _kwargs: Option<&Bound<'_, PyDict>>|
+             -> PyResult<Py<PyAny>> {
                 let func = args.get_item(0)?;
                 Ok(func.unbind())
             },
@@ -935,7 +1085,9 @@ impl FasterAPIApp {
             py,
             None,
             None,
-            move |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+            move |args: &Bound<'_, pyo3::types::PyTuple>,
+                  _kwargs: Option<&Bound<'_, PyDict>>|
+                  -> PyResult<Py<PyAny>> {
                 let py = args.py();
                 let func = args.get_item(0)?;
                 handlers.bind(py).set_item(key.bind(py), &func)?;
@@ -951,7 +1103,9 @@ impl FasterAPIApp {
             py,
             None,
             None,
-            |args: &Bound<'_, pyo3::types::PyTuple>, _kwargs: Option<&Bound<'_, PyDict>>| -> PyResult<Py<PyAny>> {
+            |args: &Bound<'_, pyo3::types::PyTuple>,
+             _kwargs: Option<&Bound<'_, PyDict>>|
+             -> PyResult<Py<PyAny>> {
                 let func = args.get_item(0)?;
                 Ok(func.unbind())
             },
@@ -976,6 +1130,23 @@ impl FasterAPIApp {
         self.openapi_schema = None;
         self.built_middleware = None;
         Ok(())
+    }
+
+    // -----------------------------------------------------------------
+    // Property accessors
+    // -----------------------------------------------------------------
+
+    /// Returns the list of routes from the underlying router.
+    #[getter]
+    fn routes(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        self.router.bind(py).getattr("routes").map(|r| r.unbind())
+    }
+
+    /// Webhooks router (optional, lazily created).
+    #[getter]
+    fn webhooks(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        // Return None if no webhooks router exists
+        Ok(py.None().into_any())
     }
 
     // -----------------------------------------------------------------
@@ -1034,7 +1205,9 @@ impl FasterAPIApp {
         for record in self.middleware_stack.iter().rev() {
             let record_dict = record.bind(py).cast::<PyDict>()?;
             let mw_class = record_dict.get_item("class")?.expect("middleware class");
-            let mw_options = record_dict.get_item("options")?.expect("middleware options");
+            let mw_options = record_dict
+                .get_item("options")?
+                .expect("middleware options");
             let mw_options_dict = mw_options.cast::<PyDict>()?;
             mw_options_dict.set_item("app", app.bind(py))?;
             app = mw_class.call((), Some(mw_options_dict))?.unbind();

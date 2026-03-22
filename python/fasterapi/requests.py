@@ -4,4 +4,6 @@ from ._vendor import export_symbols
 
 __all__ = ["HTTPConnection", "Request"]
 
-globals().update(export_symbols("fasterapi._core.asgi", "starlette.requests", __all__))
+# Use starlette types for user-facing annotations (DI system recognizes them).
+# Rust types are used internally for ASGI processing.
+globals().update(export_symbols("starlette.requests", "fastapi.requests", __all__))

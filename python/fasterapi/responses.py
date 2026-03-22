@@ -15,4 +15,5 @@ __all__ = [
     "UJSONResponse",
 ]
 
-globals().update(export_symbols("fasterapi._core.asgi", "fastapi.responses", __all__))
+# Use starlette response types (they're the canonical public types).
+globals().update(export_symbols("starlette.responses", "fastapi.responses", __all__))
