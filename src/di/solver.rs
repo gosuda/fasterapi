@@ -142,7 +142,7 @@ fn load_solver_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
 }
 
-fn path_param_names(path: &str) -> HashSet<String> {
+pub(crate) fn path_param_names(path: &str) -> HashSet<String> {
     let mut names = HashSet::new();
     let mut current = String::new();
     let mut inside = false;

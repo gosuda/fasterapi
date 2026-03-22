@@ -68,7 +68,7 @@ fn repr_of(py: Python<'_>, obj: &Py<PyAny>) -> String {
 impl Body {
     /// Shared constructor used by `Body::new`, `Form`, and `File`.
     #[allow(clippy::too_many_arguments)]
-    fn build(
+    pub(crate) fn build(
         py: Python<'_>,
         default: Option<Py<PyAny>>,
         embed: bool,

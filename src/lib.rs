@@ -14,6 +14,7 @@ mod datastructures;
 mod encoders;
 mod exceptions;
 mod status;
+mod utils;
 
 use crate::asgi::{request, response, websocket};
 use pyo3::prelude::*;
@@ -54,6 +55,7 @@ fn register_python_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     request::register(m)?;
     response::register(m)?;
     websocket::register(m)?;
+    utils::register(m)?;
 
     Ok(())
 }

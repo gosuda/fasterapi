@@ -85,7 +85,7 @@ fn repr_of(py: Python<'_>, obj: &Py<PyAny>) -> String {
 impl Param {
     /// Shared constructor used by `Param::new` and every subtype.
     #[allow(clippy::too_many_arguments)]
-    fn build(
+    pub(crate) fn build(
         py: Python<'_>,
         in_: ParamTypes,
         default: Option<Py<PyAny>>,
