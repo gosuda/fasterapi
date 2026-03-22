@@ -5,7 +5,7 @@ use crate::server::{
 };
 use pyo3::exceptions::{PyOSError, PyRuntimeError, PyStopAsyncIteration};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList};
+use pyo3::types::{PyBytes, PyDict};
 
 const MAX_WS_MESSAGE_SIZE: usize = 16_777_216; // 16 MB
 
@@ -670,7 +670,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 mod tests {
     use super::*;
     use crate::server::{make_async_queue_endpoints, queue_put_nowait};
-    use pyo3::types::{PyDict, PyTuple};
+    use pyo3::types::{PyDict, PyList, PyTuple};
 
     fn make_scope(py: Python<'_>) -> PyResult<Py<PyAny>> {
         let scope = PyDict::new(py);
