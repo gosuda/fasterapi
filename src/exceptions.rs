@@ -196,11 +196,118 @@ impl FastAPIError {
     }
 }
 
+// ─── Python-defined exception classes ────────────────────────────────
+//
+// PyO3's `#[pyclass(extends=PyException)]` does not support keyword
+// arguments. We define all exception classes in embedded Python so they
+// accept kwargs matching the vendored FastAPI API exactly.
+
+const EXCEPTION_CLASSES: &str = r#"
+from http import HTTPStatus
+from starlette.exceptions import HTTPException as _StarletteHTTPException
+from starlette.exceptions import WebSocketException as _StarletteWebSocketException
+
+class HTTPException(_StarletteHTTPException):
+    def __init__(self, status_code=500, detail=None, headers=None):
+        self.status_code = status_code
+        if detail is None:
+            try:
+                phrase = HTTPStatus(status_code).phrase
+            except ValueError:
+                phrase = ""
+            self.detail = phrase
+        else:
+            self.detail = detail
+        self.headers = headers
+        super().__init__(status_code=status_code, detail=self.detail)
+
+    def __repr__(self):
+        return f"HTTPException(status_code={self.status_code}, detail={self.detail!r})"
+
+    def __str__(self):
+        return f"{self.status_code}: {self.detail}"
+
+
+class WebSocketException(_StarletteWebSocketException):
+    def __init__(self, code=1008, reason=None):
+        self.code = code
+        self.reason = reason or ""
+        super().__init__(code=code, reason=self.reason)
+
+    def __repr__(self):
+        return f"WebSocketException(code={self.code}, reason={self.reason!r})"
+
+    def __str__(self):
+        return f"{self.code}: {self.reason}"
+
+
+class ValidationException(Exception):
+    def __init__(self, errors, *, endpoint_ctx=None):
+        self._errors = errors
+        self.endpoint_ctx = endpoint_ctx or {}
+        self.endpoint_function = self.endpoint_ctx.get("function")
+        self.endpoint_path = self.endpoint_ctx.get("path")
+        self.endpoint_file = self.endpoint_ctx.get("file")
+        self.endpoint_line = self.endpoint_ctx.get("line")
+        super().__init__(str(self))
+
+    def errors(self):
+        return self._errors
+
+    def _format_endpoint_context(self):
+        if not (self.endpoint_file and self.endpoint_line and self.endpoint_function):
+            if self.endpoint_path:
+                return f"\n  Endpoint: {self.endpoint_path}"
+            return ""
+        context = f'\n  File "{self.endpoint_file}", line {self.endpoint_line}, in {self.endpoint_function}'
+        if self.endpoint_path:
+            context += f"\n    {self.endpoint_path}"
+        return context
+
+    def __str__(self):
+        s = "s" if len(self._errors) != 1 else ""
+        message = f"{len(self._errors)} validation error{s}:\n"
+        for err in self._errors:
+            message += f"  {err}\n"
+        message += self._format_endpoint_context()
+        return message.rstrip()
+
+
+class RequestValidationError(ValidationException):
+    def __init__(self, errors, *, body=None, endpoint_ctx=None):
+        super().__init__(errors, endpoint_ctx=endpoint_ctx)
+        self.body = body
+
+
+class ResponseValidationError(ValidationException):
+    def __init__(self, errors, *, body=None, endpoint_ctx=None):
+        super().__init__(errors, endpoint_ctx=endpoint_ctx)
+        self.body = body
+
+
+class WebSocketRequestValidationError(ValidationException):
+    def __init__(self, errors, *, endpoint_ctx=None):
+        super().__init__(errors, endpoint_ctx=endpoint_ctx)
+
+
+class FastAPIError(RuntimeError):
+    pass
+
+
+class DependencyScopeError(FastAPIError):
+    pass
+
+
+class PydanticV1NotSupportedError(FastAPIError):
+    pass
+
+
+class FastAPIDeprecationWarning(UserWarning):
+    pass
+"#;
+
 // ─── Default exception handlers ─────────────────────────────────────
 
-/// Embedded Python helpers that define the three default exception handler
-/// coroutines.  These mirror `fastapi/exception_handlers.py` and use our
-/// own `is_body_allowed_for_status_code` / `jsonable_encoder` when available.
 const EXCEPTION_HANDLER_HELPER: &str = r#"
 try:
     from fastapi._core.utils import is_body_allowed_for_status_code
@@ -249,20 +356,42 @@ fn load_exception_handler_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>
     PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
 }
 
+fn load_exception_classes(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
+    let code =
+        CString::new(EXCEPTION_CLASSES).expect("exception classes must not contain NUL bytes");
+    let filename = CString::new("fasterapi_exceptions.py").expect("static filename must be valid");
+    let name = CString::new("fasterapi_exceptions").expect("static module name must be valid");
+    PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
+}
+
 // ─── Registration ───────────────────────────────────────────────────
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<HTTPException>()?;
-    m.add_class::<WebSocketException>()?;
-    m.add_class::<RequestValidationError>()?;
-    m.add_class::<ResponseValidationError>()?;
-    m.add_class::<WebSocketRequestValidationError>()?;
-    m.add_class::<FastAPIError>()?;
-
-    // Register default exception handler functions from the embedded Python helper.
     let py = m.py();
+
+    // Register Python-defined exception classes (accept kwargs).
+    let exc_mod = load_exception_classes(py)?;
+    for name in [
+        "HTTPException",
+        "WebSocketException",
+        "ValidationException",
+        "RequestValidationError",
+        "ResponseValidationError",
+        "WebSocketRequestValidationError",
+        "FastAPIError",
+        "DependencyScopeError",
+        "PydanticV1NotSupportedError",
+        "FastAPIDeprecationWarning",
+    ] {
+        m.setattr(name, exc_mod.getattr(name)?)?;
+    }
+
+    // Register default exception handler functions.
     let helper = load_exception_handler_helper(py)?;
-    m.setattr("http_exception_handler", helper.getattr("http_exception_handler")?)?;
+    m.setattr(
+        "http_exception_handler",
+        helper.getattr("http_exception_handler")?,
+    )?;
     m.setattr(
         "request_validation_exception_handler",
         helper.getattr("request_validation_exception_handler")?,
