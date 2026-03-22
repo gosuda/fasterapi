@@ -5,7 +5,9 @@ use crate::server::{
 };
 use pyo3::exceptions::{PyOSError, PyRuntimeError, PyStopAsyncIteration};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyList};
+
+const MAX_WS_MESSAGE_SIZE: usize = 16_777_216; // 16 MB
 
 #[derive(Debug)]
 #[pyclass]
@@ -67,6 +69,28 @@ fn disconnect_error(code: u16, reason: Option<String>) -> PyErr {
     PyErr::new::<WebSocketDisconnect, _>((code, reason))
 }
 
+fn ensure_ws_message_size(size: usize) -> PyResult<()> {
+    if size > MAX_WS_MESSAGE_SIZE {
+        return Err(runtime_error(format!(
+            "WebSocket message exceeds maximum size of {MAX_WS_MESSAGE_SIZE} bytes."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_receive_message_size(py: Python<'_>, message: &Py<PyAny>, kind: &str) -> PyResult<()> {
+    if kind != "websocket.receive" {
+        return Ok(());
+    }
+    if let Some(text) = crate::server::message_text(py, message)? {
+        ensure_ws_message_size(text.len())?;
+    }
+    if let Some(bytes) = message_bytes(py, message)? {
+        ensure_ws_message_size(bytes.len())?;
+    }
+    Ok(())
+}
+
 fn build_message<F>(py: Python<'_>, builder: F) -> PyResult<Py<PyAny>>
 where
     F: FnOnce(&Bound<'_, PyDict>) -> PyResult<()>,
@@ -113,24 +137,23 @@ async fn receive_message(websocket: &Py<WebSocket>) -> PyResult<Py<PyAny>> {
 
     Python::attach(|py| {
         let kind = message_type(py, &message)?;
-        let mut websocket = websocket.borrow_mut(py);
         match state {
             WebSocketState::Connecting => {
                 if kind != "websocket.connect" {
                     return Err(runtime_error(format!(
-                        "Expected ASGI message \"websocket.connect\", but got {kind:?}",
+                        "Expected ASGI message \"websocket.connect\", but got {kind:?}"
                     )));
                 }
-                websocket.client_state = WebSocketState::Connected;
+                websocket.borrow_mut(py).client_state = WebSocketState::Connected;
             }
             WebSocketState::Connected => {
                 if kind != "websocket.receive" && kind != "websocket.disconnect" {
                     return Err(runtime_error(format!(
-                        "Expected ASGI message \"websocket.receive\" or \"websocket.disconnect\", but got {kind:?}",
+                        "Expected ASGI message \"websocket.receive\" or \"websocket.disconnect\", but got {kind:?}"
                     )));
                 }
                 if kind == "websocket.disconnect" {
-                    websocket.client_state = WebSocketState::Disconnected;
+                    websocket.borrow_mut(py).client_state = WebSocketState::Disconnected;
                 }
             }
             WebSocketState::Disconnected => {
@@ -139,6 +162,7 @@ async fn receive_message(websocket: &Py<WebSocket>) -> PyResult<Py<PyAny>> {
                 ));
             }
         }
+        validate_receive_message_size(py, &message, &kind)?;
         Ok(())
     })?;
 
@@ -646,8 +670,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 mod tests {
     use super::*;
     use crate::server::{make_async_queue_endpoints, queue_put_nowait};
-    use pyo3::types::{PyDict, PyList, PyTuple};
-
+    use pyo3::types::{PyDict, PyTuple};
 
     fn make_scope(py: Python<'_>) -> PyResult<Py<PyAny>> {
         let scope = PyDict::new(py);
@@ -717,7 +740,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn websocket_requires_websocket_scope() {
         Python::initialize();
         Python::attach(|py| {
@@ -734,7 +757,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn properties_expose_scope_derived_values() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -814,7 +837,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn accept_sends_expected_message_and_connects() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -826,7 +849,12 @@ mod tests {
             kwargs.set_item("subprotocol", "chat")?;
             kwargs.set_item("headers", headers.into_any())?;
 
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), kwargs)?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                kwargs,
+            )?;
 
             let sent = pop_sent(py, &send_queue)?;
             assert_eq!(
@@ -853,14 +881,24 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn send_text_sends_websocket_text_message() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let connect = make_message(py, "websocket.connect", None, None, None, None)?;
             let (websocket, _, send_queue) = websocket_with_messages(py, vec![connect])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("send_text")?, PyTuple::new(py, ["hello"])?, PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("send_text")?,
+                PyTuple::new(py, ["hello"])?,
+                PyDict::new(py),
+            )?;
 
             let _accept = pop_sent(py, &send_queue)?;
             let sent = pop_sent(py, &send_queue)?;
@@ -878,14 +916,24 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn send_bytes_sends_websocket_binary_message() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let connect = make_message(py, "websocket.connect", None, None, None, None)?;
             let (websocket, _, send_queue) = websocket_with_messages(py, vec![connect])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("send_bytes")?, PyTuple::new(py, [PyBytes::new(py, b"hello")])?, PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("send_bytes")?,
+                PyTuple::new(py, [PyBytes::new(py, b"hello")])?,
+                PyDict::new(py),
+            )?;
 
             let _accept = pop_sent(py, &send_queue)?;
             let sent = pop_sent(py, &send_queue)?;
@@ -903,7 +951,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn receive_text_updates_disconnect_state_and_raises() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -917,10 +965,20 @@ mod tests {
                 Some("bye"),
             )?;
             let (websocket, _, _) = websocket_with_messages(py, vec![connect, disconnect])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
 
-            let err =
-                crate::server::run_in_event_loop(py, websocket.bind(py).getattr("receive_text")?, PyTuple::empty(py), PyDict::new(py)).unwrap_err();
+            let err = crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("receive_text")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )
+            .unwrap_err();
             assert!(err.matches(py, py.get_type::<WebSocketDisconnect>())?);
             assert_eq!(
                 websocket.borrow(py).client_state,
@@ -932,15 +990,25 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn receive_bytes_returns_payload() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let connect = make_message(py, "websocket.connect", None, None, None, None)?;
             let receive = make_message(py, "websocket.receive", None, Some(b"bytes"), None, None)?;
             let (websocket, _, _) = websocket_with_messages(py, vec![connect, receive])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
-            let result = crate::server::run_in_event_loop(py, websocket.bind(py).getattr("receive_bytes")?, PyTuple::empty(py), PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
+            let result = crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("receive_bytes")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
             assert_eq!(result.bind(py).extract::<Vec<u8>>()?, b"bytes".to_vec());
             Ok(())
         })
@@ -948,20 +1016,65 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    fn receive_bytes_rejects_oversized_payload() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let connect = make_message(py, "websocket.connect", None, None, None, None)?;
+            let oversized = vec![b'a'; MAX_WS_MESSAGE_SIZE + 1];
+            let receive =
+                make_message(py, "websocket.receive", None, Some(&oversized), None, None)?;
+            let (websocket, _, _) = websocket_with_messages(py, vec![connect, receive])?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
+
+            let err = crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("receive_bytes")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )
+            .unwrap_err();
+            assert!(err.is_instance_of::<PyRuntimeError>(py));
+            assert!(err.to_string().contains(&MAX_WS_MESSAGE_SIZE.to_string()));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
     fn send_json_supports_text_and_binary_modes() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let connect = make_message(py, "websocket.connect", None, None, None, None)?;
             let (websocket, _, send_queue) = websocket_with_messages(py, vec![connect])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
             let payload = PyDict::new(py);
             payload.set_item("hello", "world")?;
 
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("send_json")?, PyTuple::new(py, [payload.clone()])?, PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("send_json")?,
+                PyTuple::new(py, [payload.clone()])?,
+                PyDict::new(py),
+            )?;
             let kwargs = PyDict::new(py);
             kwargs.set_item("mode", "binary")?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("send_json")?, PyTuple::new(py, [payload])?, kwargs)?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("send_json")?,
+                PyTuple::new(py, [payload])?,
+                kwargs,
+            )?;
 
             let _accept = pop_sent(py, &send_queue)?;
             let text = pop_sent(py, &send_queue)?;
@@ -980,7 +1093,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn receive_json_supports_text_and_binary_modes() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -1002,10 +1115,19 @@ mod tests {
                 None,
             )?;
             let (websocket, _, _) = websocket_with_messages(py, vec![connect, text, binary])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
 
-            let text_result =
-                crate::server::run_in_event_loop(py, websocket.bind(py).getattr("receive_json")?, PyTuple::empty(py), PyDict::new(py))?;
+            let text_result = crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("receive_json")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
             assert_eq!(
                 text_result
                     .bind(py)
@@ -1013,7 +1135,12 @@ mod tests {
                     .extract::<String>()?,
                 "world"
             );
-            let binary_result = crate::server::run_in_event_loop(py, websocket.bind(py).getattr("receive_json")?, PyTuple::new(py, ["binary"])?, PyDict::new(py))?;
+            let binary_result = crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("receive_json")?,
+                PyTuple::new(py, ["binary"])?,
+                PyDict::new(py),
+            )?;
             assert_eq!(
                 binary_result
                     .bind(py)
@@ -1027,17 +1154,27 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn close_sends_code_and_reason_and_disconnects() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let connect = make_message(py, "websocket.connect", None, None, None, None)?;
             let (websocket, _, send_queue) = websocket_with_messages(py, vec![connect])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
             let kwargs = PyDict::new(py);
             kwargs.set_item("code", 1001u16)?;
             kwargs.set_item("reason", "bye")?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("close")?, PyTuple::empty(py), kwargs)?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("close")?,
+                PyTuple::empty(py),
+                kwargs,
+            )?;
 
             let _accept = pop_sent(py, &send_queue)?;
             let close = pop_sent(py, &send_queue)?;
@@ -1060,7 +1197,7 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn iter_text_stops_on_disconnect() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -1069,12 +1206,28 @@ mod tests {
             let disconnect =
                 make_message(py, "websocket.disconnect", None, None, Some(1000), None)?;
             let (websocket, _, _) = websocket_with_messages(py, vec![connect, first, disconnect])?;
-            crate::server::run_in_event_loop(py, websocket.bind(py).getattr("accept")?, PyTuple::empty(py), PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                websocket.bind(py).getattr("accept")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
 
             let iterator = websocket.bind(py).call_method0("iter_text")?;
-            let first_item = crate::server::run_in_event_loop(py, iterator.getattr("__anext__")?, PyTuple::empty(py), PyDict::new(py))?;
+            let first_item = crate::server::run_in_event_loop(
+                py,
+                iterator.getattr("__anext__")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )?;
             assert_eq!(first_item.bind(py).extract::<String>()?, "hello");
-            let err = crate::server::run_in_event_loop(py, iterator.getattr("__anext__")?, PyTuple::empty(py), PyDict::new(py)).unwrap_err();
+            let err = crate::server::run_in_event_loop(
+                py,
+                iterator.getattr("__anext__")?,
+                PyTuple::empty(py),
+                PyDict::new(py),
+            )
+            .unwrap_err();
             assert!(err.is_instance_of::<PyStopAsyncIteration>(py));
             Ok(())
         })
@@ -1094,13 +1247,18 @@ mod tests {
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn websocket_close_callable_sends_close_message() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
             let (_, send_queue, receive, send) = make_async_queue_endpoints(py)?;
             let response = Py::new(py, WebSocketClose::new(1008, Some(String::from("denied"))))?;
-            crate::server::run_in_event_loop(py, response.bind(py).getattr("__call__")?, PyTuple::new(py, [make_scope(py)?, receive, send])?, PyDict::new(py))?;
+            crate::server::run_in_event_loop(
+                py,
+                response.bind(py).getattr("__call__")?,
+                PyTuple::new(py, [make_scope(py)?, receive, send])?,
+                PyDict::new(py),
+            )?;
             let sent = pop_sent(py, &send_queue)?;
             assert_eq!(
                 sent.get_item("type")?.unwrap().extract::<String>()?,

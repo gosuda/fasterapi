@@ -7,6 +7,7 @@ use pyo3::types::{PyBytes, PyDict, PyList, PyNone};
 use pyo3_async_runtimes::tokio::{future_into_py, into_future};
 
 const MOUNT_REST_PARAM: &str = "__mount_path";
+const MAX_ROUTES: usize = 10_000;
 
 #[pyclass(from_py_object)]
 pub struct Route {
@@ -212,6 +213,7 @@ pub struct Router {
 
 #[pymethods]
 impl Router {
+
     #[new]
     #[pyo3(signature = (*, redirect_slashes=true, default_response=None))]
     fn new(redirect_slashes: bool, default_response: Option<Py<PyAny>>) -> Self {
@@ -233,6 +235,7 @@ impl Router {
         methods: Option<Vec<String>>,
         name: Option<String>,
     ) -> PyResult<()> {
+        self.ensure_route_capacity()?;
         let route = Route::new(py, path, endpoint, methods, name)?;
         self.routes.push(RouteEntry {
             path: route.path.clone(),
@@ -255,6 +258,7 @@ impl Router {
         endpoint: Py<PyAny>,
         name: Option<String>,
     ) -> PyResult<()> {
+        self.ensure_route_capacity()?;
         let route = WebSocketRoute::new(py, path, endpoint, name)?;
         self.routes.push(RouteEntry {
             path: route.path.clone(),
@@ -277,6 +281,7 @@ impl Router {
         app: Option<Py<PyAny>>,
         name: Option<String>,
     ) -> PyResult<()> {
+        self.ensure_route_capacity()?;
         let mount = Mount::new(py, path, app, name, None)?;
         let endpoint = mount.app.as_ref().map_or_else(
             || PyNone::get(py).to_owned().into_any().unbind(),
@@ -365,6 +370,15 @@ impl Router {
             self.default_response.as_ref(),
             scope,
         )
+    }
+
+    fn ensure_route_capacity(&self) -> PyResult<()> {
+        if self.routes.len() >= MAX_ROUTES {
+            return Err(PyRuntimeError::new_err(format!(
+                "Router supports at most {MAX_ROUTES} routes."
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -1943,6 +1957,32 @@ mod tests {
             let scope = make_http_scope(py, "/anything", "GET");
             let resolved = router.resolve_scope(&scope).unwrap();
             assert_eq!(resolved.outcome, MatchOutcome::NotFound);
+        });
+    }
+
+    #[test]
+    fn router_rejects_more_than_max_routes() {
+        Python::initialize();
+        Python::attach(|py| {
+            let endpoint = PyNone::get(py).to_owned().into_any().unbind();
+            let mut router = Router::new(true, None);
+            router.routes = (0..MAX_ROUTES)
+                .map(|index| RouteEntry {
+                    path: format!("/route-{index}"),
+                    converted_path: format!("/route-{index}"),
+                    endpoint: endpoint.clone_ref(py),
+                    methods: None,
+                    name: None,
+                    is_websocket: false,
+                    is_mount: false,
+                })
+                .collect();
+
+            let err = router
+                .add_route(py, "/overflow", endpoint, None, Some("overflow".into()))
+                .unwrap_err();
+            assert!(err.is_instance_of::<PyRuntimeError>(py));
+            assert!(err.to_string().contains(&MAX_ROUTES.to_string()));
         });
     }
 }

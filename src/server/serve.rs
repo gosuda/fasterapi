@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, anyhow};
 use bytes::Bytes;
+use http::header::{CONTENT_TYPE, HeaderValue};
 use http::{Request, Response, StatusCode, Version};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -45,6 +46,18 @@ fn string_headers_contain(headers: &[(String, String)], needle: &str) -> bool {
     headers
         .iter()
         .any(|(name, _)| name.eq_ignore_ascii_case(needle))
+}
+
+fn sanitize_header_value(value: &str) -> String {
+    value.chars().filter(|c| *c != '\r' && *c != '\n').collect()
+}
+
+fn sanitize_header_bytes(value: &[u8]) -> Vec<u8> {
+    value
+        .iter()
+        .copied()
+        .filter(|byte| *byte != b'\r' && *byte != b'\n')
+        .collect()
 }
 
 fn http_date_header() -> anyhow::Result<String> {
@@ -432,10 +445,11 @@ fn build_response(
 ) -> anyhow::Result<Response<Full<Bytes>>> {
     let mut builder = Response::builder().status(status);
     for (name, value) in default_response_headers(config, headers)? {
-        builder = builder.header(name, value);
+        builder = builder.header(name, sanitize_header_value(&value));
     }
     for (name, value) in headers {
-        builder = builder.header(name.as_slice(), value.as_slice());
+        let sanitized_value = sanitize_header_bytes(value);
+        builder = builder.header(name.as_slice(), sanitized_value.as_slice());
     }
     builder
         .body(Full::from(Bytes::from(body)))
@@ -446,18 +460,30 @@ fn internal_server_error_response(
     error: &anyhow::Error,
     config: &ServerConfig,
 ) -> Response<Full<Bytes>> {
-    let body = Bytes::from(format!("Internal Server Error\n{error:#}"));
+    tracing::error!("Internal server error: {error:#}");
+    let body = Bytes::from_static(b"Internal Server Error");
     let headers = vec![(
         b"content-type".to_vec(),
         b"text/plain; charset=utf-8".to_vec(),
     )];
-    build_response(
+    match build_response(
         StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
         &headers,
         body.to_vec(),
         config,
-    )
-    .expect("internal error response is valid")
+    ) {
+        Ok(response) => response,
+        Err(build_error) => {
+            tracing::error!("Failed to build internal server error response: {build_error:#}");
+            let mut response = Response::new(Full::from(body));
+            *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+            response.headers_mut().insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/plain; charset=utf-8"),
+            );
+            response
+        }
+    }
 }
 
 #[pyfunction]
@@ -610,6 +636,41 @@ mod tests {
         let headers = response.headers();
         assert_eq!(headers.get("server").unwrap(), "custom-app");
         assert_eq!(headers.get("x-default").unwrap(), "on");
+    }
+
+    #[test]
+    fn internal_server_error_response_hides_error_details() {
+        let error = anyhow::Error::msg("database connection refused").context("request failed");
+        let response = internal_server_error_response(&error, &ServerConfig::default());
+        let body = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(response.into_body().collect())
+            .unwrap()
+            .to_bytes();
+        let body = std::str::from_utf8(body.as_ref()).unwrap();
+
+        assert_eq!(body, "Internal Server Error");
+        assert!(!body.contains("database connection refused"));
+        assert!(!body.contains("request failed"));
+    }
+
+    #[test]
+    fn build_response_strips_crlf_from_header_values() {
+        let config = ServerConfig {
+            headers: vec![(String::from("x-default"), String::from("line\r\nbreak"))],
+            ..ServerConfig::default()
+        };
+        let response = build_response(
+            200,
+            &[(b"x-app".to_vec(), b"before\r\nafter\nend".to_vec())],
+            b"ok".to_vec(),
+            &config,
+        )
+        .unwrap();
+        let headers = response.headers();
+
+        assert_eq!(headers.get("x-default").unwrap(), "linebreak");
+        assert_eq!(headers.get("x-app").unwrap(), "beforeafterend");
     }
 
     #[test]

@@ -14,6 +14,12 @@ impl ProxyHeadersMiddleware {
     #[new]
     #[pyo3(signature = (app, trusted_hosts=vec![String::from("127.0.0.1")]))]
     fn new(app: Py<PyAny>, trusted_hosts: Vec<String>) -> Self {
+        if trusted_hosts.iter().any(|host| host == "*") {
+            tracing::warn!(
+                "ProxyHeadersMiddleware: trusted_hosts='*' trusts ALL clients. Use specific IPs in production."
+            );
+        }
+
         Self { app, trusted_hosts }
     }
 
@@ -223,10 +229,15 @@ mod tests {
         scope: Py<PyAny>,
         receive: Py<PyAny>,
         send: Py<PyAny>,
-) -> PyResult<Py<PyAny>> {
+    ) -> PyResult<Py<PyAny>> {
         let middleware = Py::new(py, middleware)?;
         let args = PyTuple::new(py, [scope, receive, send])?;
-        crate::server::run_in_event_loop(py, middleware.bind(py).clone().into_any(), args, PyDict::new(py))
+        crate::server::run_in_event_loop(
+            py,
+            middleware.bind(py).clone().into_any(),
+            args,
+            PyDict::new(py),
+        )
     }
 
     fn noop_receive(py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -316,7 +327,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn forwarded_for_rewrites_client() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -348,7 +359,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn forwarded_proto_rewrites_http_scheme() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -380,7 +391,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn forwarded_proto_rewrites_websocket_scheme() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -412,7 +423,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn untrusted_client_leaves_scope_unchanged() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -447,7 +458,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn forwarded_port_rewrites_server_port() {
         Python::initialize();
         Python::attach(|py| -> PyResult<()> {
@@ -482,5 +493,13 @@ async def app(scope, receive, send):
     fn trusted_cidr_matches_client() {
         assert!(host_is_trusted("10.0.0.5", &[String::from("10.0.0.0/24")]));
         assert!(!host_is_trusted("10.0.1.5", &[String::from("10.0.0.0/24")]));
+    }
+
+    #[test]
+    fn wildcard_trusted_hosts_use_the_first_forwarded_client() {
+        let client =
+            trusted_client_host("203.0.113.9, 198.51.100.7, 127.0.0.1", &[String::from("*")]);
+
+        assert_eq!(client.as_deref(), Some("203.0.113.9"));
     }
 }

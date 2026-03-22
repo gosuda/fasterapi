@@ -1,8 +1,9 @@
 use pyo3::prelude::*;
+use std::fmt;
 
 #[pyclass(skip_from_py_object)]
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ServerConfig {
     #[pyo3(get, set)]
     pub host: String,
@@ -76,6 +77,46 @@ impl Default for ServerConfig {
             date_header: true,
             headers: Vec::new(),
         }
+    }
+}
+
+struct RedactedOption<'a>(&'a Option<String>);
+
+impl fmt::Debug for RedactedOption<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(_) => f.write_str("Some(\"[redacted]\")"),
+            None => f.write_str("None"),
+        }
+    }
+}
+
+impl fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("workers", &self.workers)
+            .field("log_level", &self.log_level)
+            .field("reload", &self.reload)
+            .field("ssl_keyfile", &RedactedOption(&self.ssl_keyfile))
+            .field("ssl_certfile", &RedactedOption(&self.ssl_certfile))
+            .field("timeout_keep_alive", &self.timeout_keep_alive)
+            .field("timeout_notify", &self.timeout_notify)
+            .field("limit_concurrency", &self.limit_concurrency)
+            .field("limit_max_requests", &self.limit_max_requests)
+            .field("backlog", &self.backlog)
+            .field("access_log", &self.access_log)
+            .field("interface", &self.interface)
+            .field("http", &self.http)
+            .field("ws", &self.ws)
+            .field("proxy_headers", &self.proxy_headers)
+            .field("forwarded_allow_ips", &self.forwarded_allow_ips)
+            .field("root_path", &self.root_path)
+            .field("server_header", &self.server_header)
+            .field("date_header", &self.date_header)
+            .field("headers", &self.headers)
+            .finish()
     }
 }
 
@@ -295,11 +336,39 @@ mod tests {
     }
 
     #[test]
-    fn debug_impl_works() {
-        let config = ServerConfig::default();
+    fn debug_impl_redacts_ssl_paths() {
+        let config = ServerConfig::new(
+            "127.0.0.1",
+            8000,
+            1,
+            "info",
+            false,
+            Some("secret-key.pem".to_owned()),
+            Some("secret-cert.pem".to_owned()),
+            5,
+            30,
+            None,
+            None,
+            2048,
+            true,
+            "auto",
+            "auto",
+            "auto",
+            true,
+            None,
+            "",
+            true,
+            true,
+            None,
+        );
         let debug_str = format!("{:?}", config);
         assert!(debug_str.contains("ServerConfig"));
-        assert!(debug_str.contains("timeout_notify"));
+        assert!(debug_str.contains("host: \"127.0.0.1\""));
+        assert!(debug_str.contains("timeout_notify: 30"));
+        assert!(debug_str.contains("ssl_keyfile: Some(\"[redacted]\")"));
+        assert!(debug_str.contains("ssl_certfile: Some(\"[redacted]\")"));
+        assert!(!debug_str.contains("secret-key.pem"));
+        assert!(!debug_str.contains("secret-cert.pem"));
     }
 
     #[test]

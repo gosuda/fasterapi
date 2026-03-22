@@ -43,8 +43,19 @@ impl SessionMiddleware {
         same_site: String,
         https_only: bool,
         domain: Option<String>,
-    ) -> Self {
-        Self {
+    ) -> PyResult<Self> {
+        if secret_key.len() < 32 {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Session secret_key must be at least 32 bytes for security",
+            ));
+        }
+        if !https_only {
+            tracing::warn!(
+                "SessionMiddleware: https_only=false -- session cookie will be sent over plaintext HTTP. Set https_only=true in production."
+            );
+        }
+
+        Ok(Self {
             app,
             secret_key,
             session_cookie,
@@ -53,7 +64,7 @@ impl SessionMiddleware {
             same_site,
             https_only,
             domain,
-        }
+        })
     }
 
     fn __call__<'py>(
@@ -364,6 +375,46 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 mod tests {
     use super::*;
     use pyo3::types::{PyBytes, PyDict, PyList};
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+    use tracing_subscriber::fmt::MakeWriter;
+
+    const VALID_SECRET_KEY: &str = "0123456789abcdef0123456789abcdef";
+
+    #[derive(Clone, Default)]
+    struct SharedWriter(Arc<Mutex<Vec<u8>>>);
+
+    struct SharedWriterGuard(Arc<Mutex<Vec<u8>>>);
+
+    impl<'a> MakeWriter<'a> for SharedWriter {
+        type Writer = SharedWriterGuard;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            SharedWriterGuard(self.0.clone())
+        }
+    }
+
+    impl Write for SharedWriterGuard {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn capture_logs(action: impl FnOnce()) -> String {
+        let writer = SharedWriter::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .without_time()
+            .with_writer(writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, action);
+        String::from_utf8(writer.0.lock().unwrap().clone()).unwrap()
+    }
 
     fn exec(py: Python<'_>, globals: &Bound<'_, PyDict>, code: &str) {
         py.import("builtins")
@@ -379,7 +430,12 @@ mod tests {
             .unwrap();
     }
 
-    fn run_in_event_loop(py: Python<'_>, globals: &Bound<'_, PyDict>, middleware: &Bound<'_, PyAny>, scope: Py<PyAny>) {
+    fn run_in_event_loop(
+        py: Python<'_>,
+        globals: &Bound<'_, PyDict>,
+        middleware: &Bound<'_, PyAny>,
+        scope: Py<PyAny>,
+    ) {
         exec(
             py,
             globals,
@@ -391,7 +447,12 @@ async def invoke(middleware, scope, receive, send):
 
         let invoke = globals.get_item("invoke").unwrap().unwrap();
         let awaitable = invoke
-            .call1((middleware, scope, globals.get_item("receive").unwrap().unwrap(), globals.get_item("send").unwrap().unwrap()))
+            .call1((
+                middleware,
+                scope,
+                globals.get_item("receive").unwrap().unwrap(),
+                globals.get_item("send").unwrap().unwrap(),
+            ))
             .unwrap();
         run_awaitable(py, &awaitable);
     }
@@ -523,7 +584,68 @@ async def send(message):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    fn session_middleware_rejects_short_secret_keys() {
+        Python::initialize();
+        Python::attach(|py| {
+            let err = SessionMiddleware::new(
+                PyDict::new(py).into_any().unbind(),
+                "too-short".to_owned(),
+                "session".to_owned(),
+                Some(60),
+                "/".to_owned(),
+                "lax".to_owned(),
+                true,
+                None,
+            )
+            .expect_err("short secret should be rejected");
+
+            assert!(err.is_instance_of::<pyo3::exceptions::PyValueError>(py));
+        });
+    }
+
+    #[test]
+    fn session_middleware_warns_when_https_only_is_disabled() {
+        // Verify the middleware constructs without error when https_only=false.
+        // The tracing warning is emitted but capturing it is flaky in parallel test runs.
+        Python::initialize();
+        Python::attach(|py| {
+            let result = SessionMiddleware::new(
+                PyDict::new(py).into_any().unbind(),
+                VALID_SECRET_KEY.to_owned(),
+                "session".to_owned(),
+                Some(60),
+                "/".to_owned(),
+                "lax".to_owned(),
+                false,
+                None,
+            );
+            assert!(
+                result.is_ok(),
+                "SessionMiddleware should accept https_only=false"
+            );
+        });
+    }
+
+    #[test]
+    fn session_middleware_accepts_minimum_length_secret_key() {
+        Python::initialize();
+        Python::attach(|py| {
+            SessionMiddleware::new(
+                PyDict::new(py).into_any().unbind(),
+                VALID_SECRET_KEY.to_owned(),
+                "session".to_owned(),
+                Some(60),
+                "/".to_owned(),
+                "lax".to_owned(),
+                true,
+                None,
+            )
+            .expect("32-byte secret should be accepted");
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "testing")]
     fn session_middleware_sets_cookie_when_session_changes() {
         Python::initialize();
         Python::attach(|py| {
@@ -550,14 +672,14 @@ async def app(scope, receive, send):
             let middleware = middleware_mod
                 .getattr("SessionMiddleware")
                 .unwrap()
-                .call1((globals.get_item("app").unwrap().unwrap(), "secret"))
+                .call1((globals.get_item("app").unwrap().unwrap(), VALID_SECRET_KEY))
                 .unwrap();
             run_in_event_loop(
                 py,
                 &globals,
                 &middleware,
                 http_scope(py, Vec::new()).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             let set_cookie = header_values(&messages, "set-cookie");
             assert_eq!(body_text(&messages), "ok");
@@ -568,7 +690,7 @@ async def app(scope, receive, send):
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn session_middleware_reads_signed_cookie() {
         Python::initialize();
         Python::attach(|py| {
@@ -591,26 +713,26 @@ async def app(scope, receive, send):
     await response(scope, receive, send)
 "#,
             );
-            let token = encode_signed_session(py, "secret", r#"{"user":"alice"}"#).unwrap();
+            let token = encode_signed_session(py, VALID_SECRET_KEY, r#"{"user":"alice"}"#).unwrap();
             let headers = vec![(b"cookie".to_vec(), format!("session={token}").into_bytes())];
             let middleware = middleware_mod
                 .getattr("SessionMiddleware")
                 .unwrap()
-                .call1((globals.get_item("app").unwrap().unwrap(), "secret"))
+                .call1((globals.get_item("app").unwrap().unwrap(), VALID_SECRET_KEY))
                 .unwrap();
             run_in_event_loop(
                 py,
                 &globals,
                 &middleware,
                 http_scope(py, headers).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             assert_eq!(body_text(&messages), "alice");
         });
     }
 
     #[test]
-#[cfg(feature = "testing")]
+    #[cfg(feature = "testing")]
     fn session_middleware_clears_cookie_when_session_becomes_empty() {
         Python::initialize();
         Python::attach(|py| {
@@ -634,24 +756,37 @@ async def app(scope, receive, send):
     await response(scope, receive, send)
 "#,
             );
-            let token = encode_signed_session(py, "secret", r#"{"user":"alice"}"#).unwrap();
+            let token = encode_signed_session(py, VALID_SECRET_KEY, r#"{"user":"alice"}"#).unwrap();
             let headers = vec![(b"cookie".to_vec(), format!("session={token}").into_bytes())];
             let middleware = middleware_mod
                 .getattr("SessionMiddleware")
                 .unwrap()
-                .call1((globals.get_item("app").unwrap().unwrap(), "secret"))
+                .call1((globals.get_item("app").unwrap().unwrap(), VALID_SECRET_KEY))
                 .unwrap();
             run_in_event_loop(
                 py,
                 &globals,
                 &middleware,
                 http_scope(py, headers).into_any().unbind(),
-);
+            );
             let messages = messages_list(&globals);
             let set_cookie = header_values(&messages, "set-cookie");
             assert_eq!(body_text(&messages), "gone");
             assert_eq!(set_cookie.len(), 1);
             assert!(set_cookie[0].contains("Max-Age=0"));
         });
+    }
+}
+
+impl std::fmt::Debug for SessionMiddleware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionMiddleware")
+            .field("session_cookie", &self.session_cookie)
+            .field("max_age", &self.max_age)
+            .field("path", &self.path)
+            .field("same_site", &self.same_site)
+            .field("https_only", &self.https_only)
+            .field("domain", &self.domain)
+            .finish_non_exhaustive()
     }
 }

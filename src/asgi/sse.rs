@@ -4,6 +4,8 @@ use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyStopAsyncIteration};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyIterator, PyList, PyNone};
 
+const MAX_SSE_EVENT_SIZE: usize = 1_048_576; // 1 MB
+
 fn py_none(py: Python<'_>) -> Py<PyAny> {
     PyNone::get(py).to_owned().into_any().unbind()
 }
@@ -183,7 +185,13 @@ fn encode_sse_event(
     }
     lines.push(String::new());
     lines.push(String::new());
-    Ok(lines.join(sep))
+    let encoded = lines.join(sep);
+    if encoded.len() > MAX_SSE_EVENT_SIZE {
+        return Err(PyRuntimeError::new_err(format!(
+            "SSE event exceeds maximum size of {MAX_SSE_EVENT_SIZE} bytes."
+        )));
+    }
+    Ok(encoded)
 }
 
 fn json_dumps_string(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<String> {
@@ -557,6 +565,17 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("must not contain null characters"));
+    }
+
+    #[test]
+    fn server_sent_event_rejects_oversized_payload() {
+        let event =
+            ServerSentEvent::new(Some("a".repeat(MAX_SSE_EVENT_SIZE)), None, None, None, None, "\n")
+                .unwrap();
+        let err = event.encode().unwrap_err();
+        assert!(err
+            .to_string()
+            .contains(&MAX_SSE_EVENT_SIZE.to_string()));
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub struct CORSMiddleware {
     allow_methods: Vec<String>,
     allow_headers: Vec<String>,
     allow_credentials: bool,
-    allow_origin_regex: Option<String>,
+    compiled_origin_regex: Option<Py<PyAny>>,
     expose_headers: Vec<String>,
     max_age: u32,
     allow_all_origins: bool,
@@ -41,6 +41,7 @@ impl CORSMiddleware {
         max_age=600
     ))]
     fn new(
+        py: Python<'_>,
         app: Py<PyAny>,
         allow_origins: Vec<String>,
         allow_methods: Vec<String>,
@@ -49,7 +50,7 @@ impl CORSMiddleware {
         allow_origin_regex: Option<String>,
         expose_headers: Vec<String>,
         max_age: u32,
-    ) -> Self {
+    ) -> PyResult<Self> {
         let allow_all_origins = allow_origins.iter().any(|origin| origin == "*");
         let allow_all_headers = allow_headers.iter().any(|header| header == "*");
         let allow_methods = if allow_methods.iter().any(|method| method == "*") {
@@ -71,19 +72,28 @@ impl CORSMiddleware {
         );
         allowed_headers.sort();
         allowed_headers.dedup();
+        let compiled_origin_regex = if let Some(pattern) = allow_origin_regex.as_deref() {
+            Some(
+                py.import("re")?
+                    .call_method1("compile", (pattern,))?
+                    .unbind(),
+            )
+        } else {
+            None
+        };
 
-        Self {
+        Ok(Self {
             app,
             allow_origins,
             allow_methods,
             allow_headers: allowed_headers,
             allow_credentials,
-            allow_origin_regex,
+            compiled_origin_regex,
             expose_headers,
             max_age,
             allow_all_origins,
             allow_all_headers,
-        }
+        })
     }
 
     fn __call__<'py>(
@@ -98,14 +108,17 @@ impl CORSMiddleware {
         let allow_methods = self.allow_methods.clone();
         let allow_headers = self.allow_headers.clone();
         let allow_credentials = self.allow_credentials;
-        let allow_origin_regex = self.allow_origin_regex.clone();
+        let compiled_origin_regex = self
+            .compiled_origin_regex
+            .as_ref()
+            .map(|pattern| pattern.clone_ref(py));
         let expose_headers = self.expose_headers.clone();
         let max_age = self.max_age;
         let allow_all_origins = self.allow_all_origins;
         let allow_all_headers = self.allow_all_headers;
 
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            if Python::attach(|py| scope_type(py, &scope))? != "http" {
+            if Python::attach(|py| scope_type(py, &scope))?.ne("http") {
                 return call_asgi_app(&app, scope, receive, send).await;
             }
 
@@ -120,7 +133,7 @@ impl CORSMiddleware {
                 allow_methods,
                 allow_headers,
                 allow_credentials,
-                allow_origin_regex,
+                compiled_origin_regex,
                 expose_headers,
                 max_age,
                 allow_all_origins,
@@ -168,7 +181,7 @@ struct CorsState {
     allow_methods: Vec<String>,
     allow_headers: Vec<String>,
     allow_credentials: bool,
-    allow_origin_regex: Option<String>,
+    compiled_origin_regex: Option<Py<PyAny>>,
     expose_headers: Vec<String>,
     max_age: u32,
     allow_all_origins: bool,
@@ -180,12 +193,14 @@ impl CorsState {
         if self.allow_all_origins || self.allow_origins.iter().any(|allowed| allowed == origin) {
             return Ok(true);
         }
-        let Some(pattern) = &self.allow_origin_regex else {
+        let Some(pattern) = &self.compiled_origin_regex else {
             return Ok(false);
         };
         Python::attach(|py| {
-            let re = py.import("re")?;
-            Ok(!re.call_method1("fullmatch", (pattern, origin))?.is_none())
+            Ok(!pattern
+                .bind(py)
+                .call_method1("fullmatch", (origin,))?
+                .is_none())
         })
     }
 
@@ -199,10 +214,13 @@ impl CorsState {
         let requested_headers = get_header(request_headers, "access-control-request-headers");
 
         let mut headers = Vec::new();
-        if !self.allow_all_origins || self.allow_credentials {
+        if self.allow_credentials {
             add_vary_header(&mut headers, "Origin");
-        } else {
+            upsert_header(&mut headers, "access-control-allow-credentials", "true");
+        } else if self.allow_all_origins {
             upsert_header(&mut headers, "access-control-allow-origin", "*");
+        } else {
+            add_vary_header(&mut headers, "Origin");
         }
         upsert_header(
             &mut headers,
@@ -221,13 +239,10 @@ impl CorsState {
                 &self.allow_headers.join(", "),
             );
         }
-        if self.allow_credentials {
-            upsert_header(&mut headers, "access-control-allow-credentials", "true");
-        }
 
         let mut failures = Vec::new();
         if self.is_allowed_origin(&requested_origin)? {
-            if !self.allow_all_origins || self.allow_credentials {
+            if self.allow_credentials || !self.allow_all_origins {
                 upsert_header(
                     &mut headers,
                     "access-control-allow-origin",
@@ -287,11 +302,19 @@ impl CorsState {
         origin: &str,
         headers: &mut Vec<HeaderPair>,
     ) -> PyResult<()> {
-        if self.allow_all_origins {
-            upsert_header(headers, "access-control-allow-origin", "*");
-        }
+        let origin_is_allowed = self.allow_all_origins || self.is_allowed_origin(origin)?;
+
         if self.allow_credentials {
             upsert_header(headers, "access-control-allow-credentials", "true");
+            if origin_is_allowed {
+                upsert_header(headers, "access-control-allow-origin", origin);
+                add_vary_header(headers, "Origin");
+            }
+        } else if self.allow_all_origins {
+            upsert_header(headers, "access-control-allow-origin", "*");
+        } else if origin_is_allowed {
+            upsert_header(headers, "access-control-allow-origin", origin);
+            add_vary_header(headers, "Origin");
         }
         if !self.expose_headers.is_empty() {
             upsert_header(
@@ -301,14 +324,10 @@ impl CorsState {
             );
         }
 
-        if (self.allow_all_origins && self.allow_credentials)
-            || (!self.allow_all_origins && self.is_allowed_origin(origin)?)
+        if has_header(request_headers, "cookie")
+            && self.allow_all_origins
+            && !self.allow_credentials
         {
-            upsert_header(headers, "access-control-allow-origin", origin);
-            add_vary_header(headers, "Origin");
-        }
-
-        if has_header(request_headers, "cookie") && self.allow_all_origins {
             upsert_header(headers, "access-control-allow-origin", origin);
             add_vary_header(headers, "Origin");
         }
@@ -325,8 +344,9 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pyo3::types::PyDict;
     #[cfg(feature = "testing")]
-    use pyo3::types::{PyDict, PyList};
+    use pyo3::types::PyList;
 
     fn state() -> CorsState {
         CorsState {
@@ -334,7 +354,7 @@ mod tests {
             allow_methods: vec!["GET".to_owned(), "POST".to_owned()],
             allow_headers: vec!["accept".to_owned(), "x-token".to_owned()],
             allow_credentials: true,
-            allow_origin_regex: None,
+            compiled_origin_regex: None,
             expose_headers: vec!["X-Trace".to_owned()],
             max_age: 600,
             allow_all_origins: false,
@@ -354,6 +374,55 @@ mod tests {
                 .is_allowed_origin("https://blocked.example")
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn cors_state_matches_compiled_regex() {
+        Python::initialize();
+        Python::attach(|py| {
+            let compiled = py
+                .import("re")
+                .unwrap()
+                .call_method1("compile", (r"https://.*\.example",))
+                .unwrap()
+                .unbind();
+            let state = CorsState {
+                allow_origins: vec![],
+                allow_methods: vec![],
+                allow_headers: vec![],
+                allow_credentials: false,
+                compiled_origin_regex: Some(compiled),
+                expose_headers: vec![],
+                max_age: 0,
+                allow_all_origins: false,
+                allow_all_headers: false,
+            };
+
+            assert!(state.is_allowed_origin("https://api.example").unwrap());
+            assert!(!state.is_allowed_origin("https://api.example.evil").unwrap());
+        });
+    }
+
+    #[test]
+    fn cors_constructor_rejects_invalid_origin_regex() {
+        Python::initialize();
+        Python::attach(|py| {
+            let app = PyDict::new(py).into_any().unbind();
+            let err = CORSMiddleware::new(
+                py,
+                app,
+                vec![],
+                vec!["GET".to_owned()],
+                vec![],
+                false,
+                Some("(".to_owned()),
+                vec![],
+                600,
+            )
+            .expect_err("invalid regex should fail during construction");
+
+            assert!(err.is_instance_of::<pyo3::exceptions::PyException>(py));
+        });
     }
 
     #[test]
@@ -403,6 +472,39 @@ mod tests {
     }
 
     #[test]
+    fn cors_preflight_with_credentials_never_emits_wildcard_origin() {
+        let mut state = state();
+        state.allow_all_origins = true;
+        let request_headers = vec![
+            (b"origin".to_vec(), b"https://any.example".to_vec()),
+            (b"access-control-request-method".to_vec(), b"GET".to_vec()),
+        ];
+
+        let (_status, headers, _body) = state.preflight_response(&request_headers).unwrap();
+
+        assert_eq!(
+            get_header(&headers, "access-control-allow-origin").as_deref(),
+            Some("https://any.example")
+        );
+    }
+
+    #[test]
+    fn cors_simple_headers_with_credentials_never_emit_wildcard_origin() {
+        let mut state = state();
+        state.allow_all_origins = true;
+        let mut headers = Vec::new();
+
+        state
+            .apply_simple_headers(&[], "https://any.example", &mut headers)
+            .unwrap();
+
+        assert_eq!(
+            get_header(&headers, "access-control-allow-origin").as_deref(),
+            Some("https://any.example")
+        );
+    }
+
+    #[test]
     #[cfg(feature = "testing")]
     #[ignore = "requires a Python asyncio integration harness"]
     fn cors_preflight_sets_allow_origin_and_methods() {
@@ -431,6 +533,7 @@ async def app(scope, receive, send):
                 .unwrap();
 
             let middleware = CORSMiddleware::new(
+                py,
                 globals.get_item("app").unwrap().unwrap().unbind(),
                 vec!["https://allowed.example".to_owned()],
                 vec!["GET".to_owned(), "POST".to_owned()],
@@ -439,7 +542,8 @@ async def app(scope, receive, send):
                 None,
                 vec![],
                 600,
-            );
+            )
+            .unwrap();
 
             let scope = PyDict::new(py);
             scope.set_item("type", "http").unwrap();
@@ -515,7 +619,7 @@ async def app(scope, receive, send):
             allow_methods: vec![],
             allow_headers: vec![],
             allow_credentials: false,
-            allow_origin_regex: None,
+            compiled_origin_regex: None,
             expose_headers: vec![],
             max_age: 0,
             allow_all_origins: false,
@@ -534,7 +638,7 @@ async def app(scope, receive, send):
             allow_methods: vec!["GET".to_owned()],
             allow_headers: vec![],
             allow_credentials: false,
-            allow_origin_regex: None,
+            compiled_origin_regex: None,
             expose_headers: vec![],
             max_age: 600,
             allow_all_origins: false,
@@ -707,5 +811,20 @@ async def app(scope, receive, send):
             get_header(&headers, "content-length").as_deref(),
             Some(&body.len().to_string() as &str)
         );
+    }
+}
+
+impl std::fmt::Debug for CORSMiddleware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CORSMiddleware")
+            .field("allow_origins", &self.allow_origins)
+            .field("allow_methods", &self.allow_methods)
+            .field("allow_headers", &self.allow_headers)
+            .field("allow_credentials", &self.allow_credentials)
+            .field("expose_headers", &self.expose_headers)
+            .field("max_age", &self.max_age)
+            .field("allow_all_origins", &self.allow_all_origins)
+            .field("allow_all_headers", &self.allow_all_headers)
+            .finish_non_exhaustive()
     }
 }

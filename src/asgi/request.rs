@@ -6,6 +6,9 @@ use pyo3::exceptions::{PyKeyError, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyIterator, PyNone, PyString};
 
+const MAX_HEADERS: usize = 100;
+const MAX_HEADER_SIZE: usize = 16_384;
+
 pub(crate) fn py_none(py: Python<'_>) -> Py<PyAny> {
     PyNone::get(py).to_owned().into_any().unbind()
 }
@@ -126,12 +129,17 @@ pub struct Headers {
 }
 
 impl Headers {
+    fn from_raw(raw: Vec<(Vec<u8>, Vec<u8>)>) -> Self {
+        validate_header_limits(&raw);
+        Self { raw }
+    }
+
     pub(crate) fn from_scope(scope: &Bound<'_, PyDict>) -> PyResult<Self> {
         let raw = match scope.get_item("headers")? {
             Some(value) => extract_header_pairs(&value)?,
             None => Vec::new(),
         };
-        Ok(Self { raw })
+        Ok(Self::from_raw(raw))
     }
 
     pub(crate) fn values_for(&self, key: &str) -> Vec<String> {
@@ -144,15 +152,34 @@ impl Headers {
     }
 }
 
+fn validate_header_limits(raw: &[(Vec<u8>, Vec<u8>)]) {
+    if raw.len() > MAX_HEADERS {
+        tracing::warn!(
+            "Headers: received {} headers, exceeding soft limit of {}. Accepting for backwards compatibility.",
+            raw.len(),
+            MAX_HEADERS
+        );
+    }
+
+    if let Some((name, value)) = raw
+        .iter()
+        .find(|(name, value)| name.len().saturating_add(value.len()) > MAX_HEADER_SIZE)
+    {
+        tracing::warn!(
+            "Headers: received header of {} bytes, exceeding soft limit of {}. Accepting for backwards compatibility.",
+            name.len().saturating_add(value.len()),
+            MAX_HEADER_SIZE
+        );
+    }
+}
+
 #[pymethods]
 impl Headers {
     #[new]
     #[pyo3(signature = (raw=None, scope=None))]
     fn new(py: Python<'_>, raw: Option<Py<PyAny>>, scope: Option<Py<PyAny>>) -> PyResult<Self> {
         if let Some(raw) = raw {
-            return Ok(Self {
-                raw: extract_header_pairs(raw.bind(py))?,
-            });
+            return Ok(Self::from_raw(extract_header_pairs(raw.bind(py))?));
         }
         if let Some(scope) = scope {
             return Self::from_scope(&scope_dict(scope.bind(py))?);
@@ -1133,6 +1160,44 @@ mod tests {
             raw: vec![(b"x-val".to_vec(), vec![0xe9])],
         };
         assert_eq!(h.values_for("x-val"), vec!["\u{00e9}"]);
+    }
+
+    #[test]
+    fn test_headers_constructor_accepts_more_than_soft_limit() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let raw = pyo3::types::PyList::empty(py);
+            for index in 0..=MAX_HEADERS {
+                raw.append((
+                    PyBytes::new(py, format!("x-{index}").as_bytes()),
+                    PyBytes::new(py, b"1"),
+                ))?;
+            }
+
+            let headers = Headers::new(py, Some(raw.into_any().unbind()), None)?;
+            assert_eq!(headers.__len__(), MAX_HEADERS + 1);
+            assert_eq!(headers.__getitem__("x-100")?, "1");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn test_headers_constructor_accepts_oversized_header() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let raw = pyo3::types::PyList::empty(py);
+            raw.append((
+                PyBytes::new(py, b"x-large"),
+                PyBytes::new(py, &vec![b'a'; MAX_HEADER_SIZE + 1]),
+            ))?;
+
+            let headers = Headers::new(py, Some(raw.into_any().unbind()), None)?;
+            assert_eq!(headers.__len__(), 1);
+            assert_eq!(headers.getlist("x-large")[0].len(), MAX_HEADER_SIZE + 1);
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

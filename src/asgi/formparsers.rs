@@ -4,7 +4,7 @@ use bytes::Bytes;
 use futures_util::stream::unfold;
 use indexmap::IndexMap;
 use multer::Multipart;
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyModule, PyString};
 
@@ -12,6 +12,7 @@ use crate::server::{await_python_awaitable, py_none};
 
 const DEFAULT_MAX_FILES: usize = 1_000;
 const DEFAULT_MAX_FIELDS: usize = 1_000;
+const DEFAULT_MAX_BODY_SIZE: usize = 10_485_760;
 const SPOOLED_FILE_MAX_SIZE: usize = 1_048_576;
 
 fn decode_latin1(bytes: &[u8]) -> String {
@@ -141,10 +142,23 @@ async fn receive_http_event(receive: &Py<PyAny>) -> PyResult<ReceiveEvent> {
     })
 }
 
-async fn collect_body(receive: Py<PyAny>) -> PyResult<Bytes> {
+fn body_limit_error(max_body_size: usize) -> PyErr {
+    PyValueError::new_err(format!(
+        "Request body exceeds maximum allowed size of {max_body_size} bytes"
+    ))
+}
+
+async fn collect_body(receive: Py<PyAny>, max_body_size: usize) -> PyResult<Bytes> {
     let mut body = Vec::new();
     loop {
         let event = receive_http_event(&receive).await?;
+        let next_len = body
+            .len()
+            .checked_add(event.body.len())
+            .ok_or_else(|| body_limit_error(max_body_size))?;
+        if next_len > max_body_size {
+            return Err(body_limit_error(max_body_size));
+        }
         body.extend_from_slice(&event.body);
         if !event.more_body {
             return Ok(Bytes::from(body));
@@ -423,18 +437,20 @@ impl FormData {
 }
 
 #[pyfunction]
-#[pyo3(signature = (headers, receive, max_files=None, max_fields=None))]
+#[pyo3(signature = (headers, receive, max_files=None, max_fields=None, max_body_size=None))]
 fn parse_form_data(
     py: Python<'_>,
     headers: Py<PyAny>,
     receive: Py<PyAny>,
     max_files: Option<usize>,
     max_fields: Option<usize>,
+    max_body_size: Option<usize>,
 ) -> PyResult<Bound<'_, PyAny>> {
     let content_type = header_value(py, &headers, "content-type")?;
     let content_type = parse_form_content_type(content_type.as_deref())?;
     let max_files = max_files.unwrap_or(DEFAULT_MAX_FILES);
     let max_fields = max_fields.unwrap_or(DEFAULT_MAX_FIELDS);
+    let max_body_size = max_body_size.unwrap_or(DEFAULT_MAX_BODY_SIZE);
 
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let fields = match content_type {
@@ -444,7 +460,7 @@ fn parse_form_data(
                     .await?
             }
             FormContentType::UrlEncoded => {
-                let body = collect_body(receive).await?;
+                let body = collect_body(receive, max_body_size).await?;
                 Python::attach(|py| {
                     Ok::<Vec<(String, Py<PyAny>)>, PyErr>(FormParser::new(body).parse(py))
                 })?
@@ -468,12 +484,13 @@ mod tests {
     use crate::server::{make_async_queue_endpoints, queue_put_nowait, run_in_event_loop};
     use pyo3::types::{PyBytes, PyDict, PyModule, PyTuple};
 
-    fn parse_form_object(
+    fn parse_form_result(
         header_value: &str,
         chunks: Vec<(&[u8], bool)>,
         max_files: Option<usize>,
         max_fields: Option<usize>,
-) -> Py<PyAny> {
+        max_body_size: Option<usize>,
+    ) -> PyResult<Py<PyAny>> {
         Python::initialize();
         Python::attach(|py| {
             let module = PyModule::new(py, "formparsers_test").unwrap();
@@ -499,12 +516,41 @@ mod tests {
             if let Some(max_fields) = max_fields {
                 kwargs.set_item("max_fields", max_fields).unwrap();
             }
-            run_in_event_loop(py, callable, args, kwargs).unwrap()
+            if let Some(max_body_size) = max_body_size {
+                kwargs.set_item("max_body_size", max_body_size).unwrap();
+            }
+            run_in_event_loop(py, callable, args, kwargs)
         })
+    }
+
+    fn parse_form_object(
+        header_value: &str,
+        chunks: Vec<(&[u8], bool)>,
+        max_files: Option<usize>,
+        max_fields: Option<usize>,
+        max_body_size: Option<usize>,
+    ) -> Py<PyAny> {
+        parse_form_result(header_value, chunks, max_files, max_fields, max_body_size).unwrap()
     }
 
     fn as_form_data<'py>(form: &'py Bound<'py, PyAny>) -> PyRef<'py, FormData> {
         form.cast::<FormData>().unwrap().borrow()
+    }
+
+    fn urlencoded_body_of_size(size: usize) -> Vec<u8> {
+        let mut body = b"field=".to_vec();
+        assert!(size >= body.len());
+        body.resize(size, b'a');
+        body
+    }
+
+    fn assert_body_limit_error(err: &PyErr, max_body_size: usize) {
+        Python::attach(|py| {
+            assert_eq!(err.get_type(py).name().unwrap(), "ValueError");
+        });
+        assert!(err
+            .to_string()
+            .contains(&format!("Request body exceeds maximum allowed size of {max_body_size} bytes")));
     }
 
     #[test]
@@ -589,6 +635,7 @@ mod tests {
             vec![(b"name=alice&tag=one&tag=two", false)],
             None,
             None,
+            None,
         );
 
         Python::attach(|py| {
@@ -619,6 +666,7 @@ mod tests {
             vec![(b"title=hello+", true), (b"world&empty=", false)],
             None,
             None,
+            None,
         );
 
         Python::attach(|py| {
@@ -644,6 +692,93 @@ mod tests {
 
     #[test]
 #[cfg(feature = "testing")]
+    fn test_parse_urlencoded_form_body_limit_allows_exact_default_limit() {
+        let body = urlencoded_body_of_size(DEFAULT_MAX_BODY_SIZE);
+        let form = parse_form_object(
+            "application/x-www-form-urlencoded",
+            vec![(body.as_slice(), false)],
+            None,
+            None,
+            None,
+        );
+
+        Python::attach(|py| {
+            let form = as_form_data(form.bind(py));
+            assert_eq!(
+                form.__getitem__(py, "field")
+                    .unwrap()
+                    .bind(py)
+                    .extract::<String>()
+                    .unwrap()
+                    .len(),
+                DEFAULT_MAX_BODY_SIZE - b"field=".len()
+            );
+        });
+    }
+
+    #[test]
+#[cfg(feature = "testing")]
+    fn test_parse_urlencoded_form_body_limit_rejects_default_limit_overflow() {
+        let body = urlencoded_body_of_size(DEFAULT_MAX_BODY_SIZE + 1);
+        let err = parse_form_result(
+            "application/x-www-form-urlencoded",
+            vec![(body.as_slice(), false)],
+            None,
+            None,
+            None,
+        )
+        .unwrap_err();
+
+        assert_body_limit_error(&err, DEFAULT_MAX_BODY_SIZE);
+    }
+
+    #[test]
+#[cfg(feature = "testing")]
+    fn test_parse_urlencoded_form_body_limit_allows_multi_chunk_total_at_limit() {
+        let max_body_size = 32usize;
+        let body = urlencoded_body_of_size(max_body_size);
+        let split_at = 10usize;
+        let form = parse_form_object(
+            "application/x-www-form-urlencoded",
+            vec![(&body[..split_at], true), (&body[split_at..], false)],
+            None,
+            None,
+            Some(max_body_size),
+        );
+
+        Python::attach(|py| {
+            let form = as_form_data(form.bind(py));
+            assert_eq!(
+                form.__getitem__(py, "field")
+                    .unwrap()
+                    .bind(py)
+                    .extract::<String>()
+                    .unwrap()
+                    .len(),
+                max_body_size - b"field=".len()
+            );
+        });
+    }
+
+    #[test]
+#[cfg(feature = "testing")]
+    fn test_parse_urlencoded_form_body_limit_rejects_multi_chunk_total_over_limit() {
+        let max_body_size = 32usize;
+        let body = urlencoded_body_of_size(max_body_size + 1);
+        let err = parse_form_result(
+            "application/x-www-form-urlencoded",
+            vec![(&body[..10], true), (&body[10..], false)],
+            None,
+            None,
+            Some(max_body_size),
+        )
+        .unwrap_err();
+
+        assert_body_limit_error(&err, max_body_size);
+    }
+
+    #[test]
+#[cfg(feature = "testing")]
     fn test_parse_multipart_text_fields() {
         let boundary = "X-BOUNDARY";
         let body = format!(
@@ -652,6 +787,7 @@ mod tests {
         let form = parse_form_object(
             &format!("multipart/form-data; boundary={boundary}"),
             vec![(body.as_bytes(), false)],
+            None,
             None,
             None,
         );
@@ -687,6 +823,7 @@ mod tests {
         let form = parse_form_object(
             &format!("multipart/form-data; boundary={boundary}"),
             vec![(body.as_bytes(), false)],
+            None,
             None,
             None,
         );
@@ -738,6 +875,7 @@ mod tests {
             vec![(body.as_bytes(), false)],
             None,
             None,
+            None,
         );
 
         Python::attach(|py| {
@@ -768,12 +906,30 @@ mod tests {
     #[test]
 #[cfg(feature = "testing")]
     fn test_parse_form_data_unsupported_content_type_returns_empty_form() {
-        let form = parse_form_object("application/json", vec![(b"{}", false)], None, None);
+        let form = parse_form_object("application/json", vec![(b"{}", false)], None, None, None);
 
         Python::attach(|py| {
             let form = as_form_data(form.bind(py));
             assert_eq!(form.__len__(py), 0);
             assert!(form.__getitem__(py, "missing").is_none());
+        });
+    }
+
+    #[test]
+#[cfg(feature = "testing")]
+    fn test_parse_form_data_unsupported_content_type_ignores_body_limit() {
+        let body = b"{\"large\":true}".repeat(4);
+        let form = parse_form_object(
+            "application/json",
+            vec![(body.as_slice(), false)],
+            None,
+            None,
+            Some(1),
+        );
+
+        Python::attach(|py| {
+            let form = as_form_data(form.bind(py));
+            assert_eq!(form.__len__(py), 0);
         });
     }
 
@@ -785,27 +941,13 @@ mod tests {
             "--{boundary}\r\nContent-Disposition: form-data; name=\"file1\"; filename=\"one.txt\"\r\n\r\n1\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file2\"; filename=\"two.txt\"\r\n\r\n2\r\n--{boundary}--\r\n"
         );
 
-        Python::initialize();
-        let err = Python::attach(|py| -> PyResult<Py<PyAny>> {
-            let module = PyModule::new(py, "formparsers_limit_test").unwrap();
-            register(&module).unwrap();
-
-            let headers = PyDict::new(py);
-            headers
-                .set_item("content-type", format!("multipart/form-data; boundary={boundary}"))?;
-            let (receive_queue, _, receive, _) = make_async_queue_endpoints(py)?;
-            let message = PyDict::new(py);
-            message.set_item("type", "http.request")?;
-            message.set_item("body", PyBytes::new(py, body.as_bytes()))?;
-            message.set_item("more_body", false)?;
-            queue_put_nowait(&receive_queue, message.into_any().unbind())?;
-
-            let callable = module.getattr("parse_form_data")?;
-            let args = PyTuple::new(py, [headers.into_any().unbind(), receive])?;
-            let kwargs = PyDict::new(py);
-            kwargs.set_item("max_files", 1usize)?;
-            run_in_event_loop(py, callable, args, kwargs)
-        })
+        let err = parse_form_result(
+            &format!("multipart/form-data; boundary={boundary}"),
+            vec![(body.as_bytes(), false)],
+            Some(1),
+            None,
+            None,
+        )
         .unwrap_err();
         assert!(err.to_string().contains("Too many files"));
     }

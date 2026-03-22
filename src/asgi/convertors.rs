@@ -1,11 +1,12 @@
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{OnceLock, PoisonError, RwLock};
 
 pub trait Convertor: Send + Sync {
     fn convert(&self, value: &str) -> Option<Box<dyn Any + Send>>;
-    fn to_string(&self, value: &dyn Any) -> String;
+    fn to_string(&self, value: &dyn Any) -> PyResult<String>;
 }
 
 pub struct IntConvertor;
@@ -34,10 +35,10 @@ fn leak_convertor(convertor: Box<dyn Convertor>) -> &'static dyn Convertor {
     Box::leak(convertor)
 }
 
-fn expect_type<'a, T: 'static>(value: &'a dyn Any, expected: &str) -> &'a T {
+fn expect_type<'a, T: 'static>(value: &'a dyn Any, expected: &str) -> PyResult<&'a T> {
     value
         .downcast_ref::<T>()
-        .unwrap_or_else(|| panic!("convertor expected {expected} value"))
+        .ok_or_else(|| PyTypeError::new_err(format!("convertor expected {expected} value")))
 }
 
 fn canonical_uuid(value: &str) -> Option<String> {
@@ -70,10 +71,12 @@ impl Convertor for IntConvertor {
             .map(|parsed| Box::new(parsed) as Box<dyn Any + Send>)
     }
 
-    fn to_string(&self, value: &dyn Any) -> String {
-        let value = expect_type::<i64>(value, "i64");
-        assert!(*value >= 0, "negative integers are not supported");
-        value.to_string()
+    fn to_string(&self, value: &dyn Any) -> PyResult<String> {
+        let value = expect_type::<i64>(value, "i64")?;
+        if *value < 0 {
+            return Err(PyValueError::new_err("negative integers are not supported"));
+        }
+        Ok(value.to_string())
     }
 }
 
@@ -85,15 +88,21 @@ impl Convertor for FloatConvertor {
             .map(|parsed| Box::new(parsed) as Box<dyn Any + Send>)
     }
 
-    fn to_string(&self, value: &dyn Any) -> String {
-        let value = *expect_type::<f64>(value, "f64");
-        assert!(value >= 0.0, "negative floats are not supported");
-        assert!(!value.is_nan(), "NaN values are not supported");
-        assert!(!value.is_infinite(), "infinite values are not supported");
-        format!("{value:.20}")
+    fn to_string(&self, value: &dyn Any) -> PyResult<String> {
+        let value = *expect_type::<f64>(value, "f64")?;
+        if value < 0.0 {
+            return Err(PyValueError::new_err("negative floats are not supported"));
+        }
+        if value.is_nan() {
+            return Err(PyValueError::new_err("NaN values are not supported"));
+        }
+        if value.is_infinite() {
+            return Err(PyValueError::new_err("infinite values are not supported"));
+        }
+        Ok(format!("{value:.20}")
             .trim_end_matches('0')
             .trim_end_matches('.')
-            .to_owned()
+            .to_owned())
     }
 }
 
@@ -102,8 +111,8 @@ impl Convertor for PathConvertor {
         Some(Box::new(value.to_owned()))
     }
 
-    fn to_string(&self, value: &dyn Any) -> String {
-        expect_type::<String>(value, "String").clone()
+    fn to_string(&self, value: &dyn Any) -> PyResult<String> {
+        Ok(expect_type::<String>(value, "String")?.clone())
     }
 }
 
@@ -112,9 +121,9 @@ impl Convertor for UUIDConvertor {
         canonical_uuid(value).map(|parsed| Box::new(parsed) as Box<dyn Any + Send>)
     }
 
-    fn to_string(&self, value: &dyn Any) -> String {
-        let value = expect_type::<String>(value, "String");
-        canonical_uuid(value).expect("invalid UUID value")
+    fn to_string(&self, value: &dyn Any) -> PyResult<String> {
+        let value = expect_type::<String>(value, "String")?;
+        canonical_uuid(value).ok_or_else(|| PyValueError::new_err("invalid UUID value"))
     }
 }
 
@@ -126,27 +135,26 @@ impl Convertor for StringConvertor {
         Some(Box::new(value.to_owned()))
     }
 
-    fn to_string(&self, value: &dyn Any) -> String {
-        let value = expect_type::<String>(value, "String");
-        assert!(
-            !value.contains('/'),
-            "string values may not contain path separators"
-        );
-        value.clone()
+    fn to_string(&self, value: &dyn Any) -> PyResult<String> {
+        let value = expect_type::<String>(value, "String")?;
+        if value.contains('/') {
+            return Err(PyValueError::new_err(
+                "string values may not contain path separators",
+            ));
+        }
+        Ok(value.clone())
     }
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn register_convertor(name: &str, convertor: Box<dyn Convertor>) {
-    let mut guard = registry()
-        .write()
-        .expect("convertor registry lock poisoned");
+    let mut guard = registry().write().unwrap_or_else(PoisonError::into_inner);
     guard.insert(name.to_owned(), leak_convertor(convertor));
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn get_convertor(name: &str) -> Option<&dyn Convertor> {
-    let guard = registry().read().expect("convertor registry lock poisoned");
+    let guard = registry().read().unwrap_or_else(PoisonError::into_inner);
     guard.get(name).copied()
 }
 
@@ -161,17 +169,15 @@ impl PathConvertorPy {
         Self
     }
 
-    fn convert(&self, value: &str) -> String {
+    fn convert(&self, value: &str) -> PyResult<String> {
         let convertor = PathConvertor;
         let value = convertor
             .convert(value)
-            .expect("path convertor accepts all string values");
-        *value
-            .downcast::<String>()
-            .expect("path convertor always returns String")
+            .ok_or_else(|| PyRuntimeError::new_err("path convertor failed to convert string value"))?;
+        Ok(expect_type::<String>(value.as_ref(), "String")?.clone())
     }
 
-    fn to_string(&self, value: &str) -> String {
+    fn to_string(&self, value: &str) -> PyResult<String> {
         let convertor = PathConvertor;
         convertor.to_string(&value.to_owned())
     }
@@ -190,9 +196,14 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pyo3::exceptions::{PyTypeError, PyValueError};
 
     fn downcast_box<T: 'static>(value: Box<dyn Any + Send>) -> T {
         *value.downcast::<T>().expect("unexpected boxed type")
+    }
+
+    fn init_python() {
+        Python::initialize();
     }
 
     #[test]
@@ -277,6 +288,68 @@ mod tests {
         }
     }
 
+    #[test]
+    fn int_convertor_to_string_rejects_wrong_type() {
+        init_python();
+        let err = IntConvertor
+            .to_string(&String::from("42"))
+            .expect_err("wrong type should fail");
+        Python::attach(|py| {
+            assert!(err.is_instance_of::<PyTypeError>(py));
+        });
+        assert!(err.to_string().contains("convertor expected i64 value"));
+    }
+
+    #[test]
+    fn int_convertor_to_string_rejects_negative_integer() {
+        init_python();
+        let err = IntConvertor
+            .to_string(&-1_i64)
+            .expect_err("negative integers should fail");
+        Python::attach(|py| {
+            assert!(err.is_instance_of::<PyValueError>(py));
+        });
+        assert!(err.to_string().contains("negative integers are not supported"));
+    }
+
+    #[test]
+    fn float_convertor_to_string_rejects_nan() {
+        init_python();
+        let err = FloatConvertor
+            .to_string(&f64::NAN)
+            .expect_err("NaN should fail");
+        Python::attach(|py| {
+            assert!(err.is_instance_of::<PyValueError>(py));
+        });
+        assert!(err.to_string().contains("NaN values are not supported"));
+    }
+
+    #[test]
+    fn uuid_convertor_to_string_rejects_invalid_uuid() {
+        init_python();
+        let err = UUIDConvertor
+            .to_string(&String::from("not-a-uuid"))
+            .expect_err("invalid UUID should fail");
+        Python::attach(|py| {
+            assert!(err.is_instance_of::<PyValueError>(py));
+        });
+        assert!(err.to_string().contains("invalid UUID value"));
+    }
+
+    #[test]
+    fn string_convertor_to_string_rejects_values_with_slashes() {
+        init_python();
+        let err = StringConvertor
+            .to_string(&String::from("nested/path"))
+            .expect_err("slashes should fail");
+        Python::attach(|py| {
+            assert!(err.is_instance_of::<PyValueError>(py));
+        });
+        assert!(err
+            .to_string()
+            .contains("string values may not contain path separators"));
+    }
+
     struct ConstantConvertor;
 
     impl Convertor for ConstantConvertor {
@@ -284,8 +357,8 @@ mod tests {
             Some(Box::new(String::from("custom")))
         }
 
-        fn to_string(&self, value: &dyn Any) -> String {
-            expect_type::<String>(value, "String").clone()
+        fn to_string(&self, value: &dyn Any) -> PyResult<String> {
+            Ok(expect_type::<String>(value, "String")?.clone())
         }
     }
 

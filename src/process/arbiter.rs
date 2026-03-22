@@ -371,7 +371,11 @@ impl Arbiter {
         let age_arg = age.into_pyobject(py)?.into_any().unbind();
         call_optional_hook(py, &self.config, "pre_fork", &[age_arg.clone_ref(py)])?;
 
-        match unsafe { fork() } {
+        match py.detach(|| {
+            // SAFETY: `fork()` runs with the GIL detached so the child does not inherit a
+            // locked interpreter state from another Python thread before it re-enters Python.
+            unsafe { fork() }
+        }) {
             Ok(ForkResult::Parent { child }) => {
                 self.workers.push(WorkerRecord::new(child, notify_path));
                 Ok(())

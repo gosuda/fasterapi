@@ -111,12 +111,12 @@ pub struct State {
 impl State {
     #[new]
     #[pyo3(signature = (state=None))]
-    fn new(py: Python<'_>, state: Option<Bound<'_, PyDict>>) -> Self {
+    fn new(py: Python<'_>, state: Option<Bound<'_, PyDict>>) -> PyResult<Self> {
         let inner = match state {
-            Some(d) => d.copy().unwrap().unbind(),
+            Some(d) => d.copy()?.unbind(),
             None => PyDict::new(py).unbind(),
         };
-        Self { inner }
+        Ok(Self { inner })
     }
 
     fn __getattr__(&self, py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
@@ -420,7 +420,7 @@ mod tests {
     #[test]
     fn test_state_set_and_get() {
         Python::attach(|py| {
-            let state = State::new(py, None);
+            let state = State::new(py, None).unwrap();
             let val: Py<PyAny> = 42i64.into_pyobject(py).unwrap().into_any().unbind();
             state.__setattr__(py, "foo", val).unwrap();
             let result: i64 = state.__getattr__(py, "foo").unwrap().extract(py).unwrap();
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn test_state_missing_attr_raises() {
         Python::attach(|py| {
-            let state = State::new(py, None);
+            let state = State::new(py, None).unwrap();
             let result = state.__getattr__(py, "missing");
             assert!(result.is_err());
         });
@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn test_state_delattr() {
         Python::attach(|py| {
-            let state = State::new(py, None);
+            let state = State::new(py, None).unwrap();
             state.__setattr__(py, "x", py.None()).unwrap();
             state.__delattr__(py, "x").unwrap();
             assert!(state.__getattr__(py, "x").is_err());
@@ -548,8 +548,8 @@ mod tests {
     #[test]
     fn test_state_equality() {
         Python::attach(|py| {
-            let s1 = Py::new(py, State::new(py, None)).unwrap();
-            let s2 = Py::new(py, State::new(py, None)).unwrap();
+            let s1 = Py::new(py, State::new(py, None).unwrap()).unwrap();
+            let s2 = Py::new(py, State::new(py, None).unwrap()).unwrap();
             {
                 let s1_ref = s1.borrow(py);
                 let val: Py<PyAny> = 1i64.into_pyobject(py).unwrap().into_any().unbind();
@@ -570,7 +570,7 @@ mod tests {
         Python::attach(|py| {
             let d = PyDict::new(py);
             d.set_item("x", 1).unwrap();
-            let state = State::new(py, Some(d.clone()));
+            let state = State::new(py, Some(d.clone())).unwrap();
             let result: i64 = state.__getattr__(py, "x").unwrap().extract(py).unwrap();
             assert_eq!(result, 1);
         });
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn test_state_delattr_missing_raises() {
         Python::attach(|py| {
-            let state = State::new(py, None);
+            let state = State::new(py, None).unwrap();
             assert!(state.__delattr__(py, "nonexistent").is_err());
         });
     }

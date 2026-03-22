@@ -1,5 +1,5 @@
 use std::fs::{self, Metadata};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use pyo3::exceptions::{PyKeyError, PyRuntimeError};
 use pyo3::prelude::*;
@@ -53,18 +53,23 @@ fn get_route_path(scope: &Bound<'_, PyDict>) -> PyResult<String> {
     }
 }
 
-fn normalize_relative_path(path: &str) -> Option<PathBuf> {
-    let mut normalized = PathBuf::new();
-    for segment in path.split('/') {
-        if segment.is_empty() || segment == "." {
-            continue;
-        }
-        if segment == ".." || segment.contains('\0') {
-            return None;
-        }
-        normalized.push(segment);
+fn safe_join(base: &Path, path: &str) -> Option<PathBuf> {
+    if path.contains('\0') {
+        return None;
     }
-    Some(normalized)
+
+    let root = fs::canonicalize(base).ok()?;
+    let mut relative = PathBuf::new();
+    for component in Path::new(path).components() {
+        match component {
+            Component::CurDir | Component::RootDir => {}
+            Component::Normal(segment) => relative.push(segment),
+            Component::ParentDir | Component::Prefix(_) => return None,
+        }
+    }
+
+    let full_path = fs::canonicalize(root.join(relative)).ok()?;
+    full_path.starts_with(&root).then_some(full_path)
 }
 
 fn stat_to_py(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
@@ -127,18 +132,11 @@ impl StaticFiles {
         Ok(directories)
     }
 
-    fn lookup_path_internal(&self, path: &Path) -> PyResult<Option<(PathBuf, Metadata)>> {
+    fn lookup_path_internal(&self, path: &str) -> PyResult<Option<(PathBuf, Metadata)>> {
         for directory in self.candidate_directories()? {
-            let Ok(root) = fs::canonicalize(&directory) else {
+            let Some(full_path) = safe_join(&directory, path) else {
                 continue;
             };
-            let joined = directory.join(path);
-            let Ok(full_path) = fs::canonicalize(&joined) else {
-                continue;
-            };
-            if !full_path.starts_with(&root) {
-                continue;
-            }
             if let Ok(metadata) = fs::metadata(&full_path) {
                 return Ok(Some((full_path, metadata)));
             }
@@ -206,16 +204,13 @@ impl StaticFiles {
         }
 
         let route_path = get_route_path(scope)?;
-        let Some(relative_path) = normalize_relative_path(&route_path) else {
-            return self.not_found_response(py);
-        };
 
-        if let Some((full_path, metadata)) = self.lookup_path_internal(&relative_path)? {
+        if let Some((full_path, metadata)) = self.lookup_path_internal(&route_path)? {
             if metadata.is_file() {
                 return self.file_response_with_status(py, &full_path, 200);
             }
             if metadata.is_dir() && self.html {
-                let index_path = relative_path.join("index.html");
+                let index_path = format!("{}/index.html", route_path.trim_end_matches('/'));
                 if let Some((index_full_path, index_metadata)) =
                     self.lookup_path_internal(&index_path)?
                 {
@@ -227,7 +222,7 @@ impl StaticFiles {
         }
 
         if self.html {
-            let not_found_path = PathBuf::from("404.html");
+            let not_found_path = String::from("/404.html");
             if let Some((full_path, metadata)) = self.lookup_path_internal(&not_found_path)? {
                 if metadata.is_file() {
                     return self.file_response_with_status(py, &full_path, 404);
@@ -293,10 +288,7 @@ impl StaticFiles {
     }
 
     fn lookup_path(&self, py: Python<'_>, path: String) -> PyResult<(String, Py<PyAny>)> {
-        let Some(relative_path) = normalize_relative_path(&path) else {
-            return Ok((String::new(), py_none(py)));
-        };
-        let Some((full_path, _metadata)) = self.lookup_path_internal(&relative_path)? else {
+        let Some((full_path, _metadata)) = self.lookup_path_internal(&path)? else {
             return Ok((String::new(), py_none(py)));
         };
         let display = full_path.to_string_lossy().into_owned();
@@ -559,6 +551,37 @@ mod tests {
             let response = resolve_response(py, &app, "/missing", "", "GET")?;
             assert_eq!(response_status(py, &response)?, 404);
             assert_eq!(response_body(py, &response)?.as_bytes(), b"<p>missing</p>");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn test_rejects_directory_traversal() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let tree = TempTree::new();
+            tree.write("public.txt", b"visible");
+            let app = StaticFiles::new(Some(tree.display()), None, false, true)?;
+            let (full_path, stat_result) = app.lookup_path(py, String::from("../secret.txt"))?;
+            assert!(full_path.is_empty());
+            assert!(stat_result.bind(py).is_none());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn test_rejects_null_byte() {
+        Python::initialize();
+        Python::attach(|py| -> PyResult<()> {
+            let tree = TempTree::new();
+            tree.write("public.txt", b"visible");
+            let app = StaticFiles::new(Some(tree.display()), None, false, true)?;
+            let (full_path, stat_result) =
+                app.lookup_path(py, String::from("/public.txt\0suffix"))?;
+            assert!(full_path.is_empty());
+            assert!(stat_result.bind(py).is_none());
             Ok(())
         })
         .unwrap();
