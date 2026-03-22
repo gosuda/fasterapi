@@ -1346,13 +1346,28 @@ impl APIRouter {
                 for route in route_list.iter() {
                     // Each route is a fastapi.routing.APIRoute (or similar)
                     // with a `.path` and an ASGI `.__call__` / `.app`.
-                    let route_path: String = match route.getattr("path") {
+                    let route_path: String = match route.getattr("path_format") {
                         Ok(p) => p.extract().unwrap_or_default(),
-                        Err(_) => continue,
+                        Err(_) => match route.getattr("path") {
+                            Ok(p) => p.extract().unwrap_or_default(),
+                            Err(_) => continue,
+                        },
                     };
 
-                    // Basic prefix match (APIRoute stores exact path).
-                    if route_path == path || path.starts_with(&route_path) {
+                    // Use path_regex for proper matching if available,
+                    // falling back to exact match.
+                    let matched = if let Ok(regex) = route.getattr("path_regex") {
+                        if !regex.is_none() {
+                            regex
+                                .call_method1("fullmatch", (&path,))
+                                .map_or(false, |m| !m.is_none())
+                        } else {
+                            route_path == path
+                        }
+                    } else {
+                        route_path == path
+                    };
+                    if matched {
                         // Check method match for HTTP routes.
                         if scope_type == "http" {
                             if let Ok(methods_attr) = route.getattr("methods") {
