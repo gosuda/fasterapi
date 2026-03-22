@@ -1,5 +1,7 @@
 # FasterAPI — Agent Reference
 
+@fastapi/
+
 ## Project
 
 FasterAPI is a full Rust port of FastAPI + Starlette + Uvicorn + Gunicorn, exposed to Python via PyO3.

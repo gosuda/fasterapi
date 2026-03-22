@@ -1,6 +1,6 @@
-use signal_hook::consts::signal::{SIGINT, SIGTERM};
 #[cfg(unix)]
 use signal_hook::consts::signal::{SIGCHLD, SIGHUP};
+use signal_hook::consts::signal::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
 use pyo3::prelude::*;
@@ -39,7 +39,10 @@ pub fn setup_signal_handlers() -> PyResult<()> {
 pub fn wait_for_signal() -> i32 {
     let mut signals =
         Signals::new(MANAGED_SIGNALS).expect("registering managed signals should not fail");
-    signals.wait().next().expect("signal iterator should not end")
+    signals
+        .wait()
+        .next()
+        .expect("signal iterator should not end")
 }
 
 #[pyfunction(name = "setup_signal_handlers")]

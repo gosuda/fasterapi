@@ -722,7 +722,16 @@ impl APIRouter {
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = m.py();
     m.add_class::<APIRouter>()?;
+
+    // Mark APIRouter as an async callable so that
+    // inspect.iscoroutinefunction(router) returns True (ASGI3 detection).
+    let coroutines = py.import("asyncio.coroutines")?;
+    let sentinel = coroutines.getattr("_is_coroutine")?;
+    let cls = m.getattr("APIRouter")?;
+    cls.setattr("_is_coroutine", sentinel)?;
+
     Ok(())
 }
 

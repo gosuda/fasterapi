@@ -1,5 +1,6 @@
 mod app;
 mod asgi;
+mod compat;
 mod di;
 mod middleware;
 mod openapi;
@@ -42,6 +43,7 @@ fn register_python_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     middleware::register(m)?;
     server::register(m)?;
     process::register(m)?;
+    compat::register(m)?;
 
     // Register top-level types
     exceptions::register(m)?;

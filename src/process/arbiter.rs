@@ -5,14 +5,14 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use pyo3::exceptions::PyRuntimeError;
+use pyo3::prelude::*;
+use pyo3::types::PyNone;
 use rustix::io::Errno;
 use rustix::process::{self as rprocess, Gid, Pid, Signal, Uid, WaitOptions};
 use rustix::runtime::Fork;
 use rustix::thread::{set_thread_gid, set_thread_uid};
 use signal_hook::consts::signal::{SIGCHLD, SIGHUP, SIGINT, SIGTERM};
-use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::*;
-use pyo3::types::PyNone;
 
 use super::signals::{setup_signal_handlers, wait_for_signal};
 use super::worker::{
@@ -478,9 +478,10 @@ mod tests {
                 (super::super::worker::now_millis() - 5_000).to_string(),
             )
             .unwrap();
-            arbiter
-                .workers
-                .push(WorkerRecord::new(Pid::from_raw(999_999).unwrap(), path.clone()));
+            arbiter.workers.push(WorkerRecord::new(
+                Pid::from_raw(999_999).unwrap(),
+                path.clone(),
+            ));
             arbiter.manage_timeouts().unwrap();
             assert!(arbiter.workers[0].shutting_down);
             assert!(arbiter.workers[0].timeout_started_at.is_some());

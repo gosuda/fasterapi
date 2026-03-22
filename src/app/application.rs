@@ -788,7 +788,17 @@ impl FasterAPIApp {
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = m.py();
     m.add_class::<FasterAPIApp>()?;
+
+    // Mark FasterAPI as an async callable so that
+    // inspect.iscoroutinefunction(app) returns True.
+    // Without this, ASGI servers (Starlette TestClient) misdetect it as ASGI2.
+    let coroutines = py.import("asyncio.coroutines")?;
+    let sentinel = coroutines.getattr("_is_coroutine")?;
+    let cls = m.getattr("FasterAPI")?;
+    cls.setattr("_is_coroutine", sentinel)?;
+
     Ok(())
 }
 
