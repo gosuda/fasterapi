@@ -1048,16 +1048,13 @@ impl FasterAPIApp {
         middleware_class: Py<PyAny>,
         options: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        let record = PyDict::new(py);
-        record.set_item("class", middleware_class.bind(py))?;
-        record.set_item(
-            "options",
-            options
-                .cloned()
-                .unwrap_or_else(|| PyDict::new(py))
-                .into_any(),
-        )?;
-        self.middleware_stack.push(record.into_any().unbind());
+        // Store as Starlette Middleware tuple (cls, args, kwargs) for compat
+        let starlette_middleware = py.import("starlette.middleware")?;
+        let middleware_cls = starlette_middleware.getattr("Middleware")?;
+        let _args = pyo3::types::PyTuple::empty(py);
+        let opts = options.cloned().unwrap_or_else(|| PyDict::new(py));
+        let entry = middleware_cls.call((middleware_class.bind(py),), Some(&opts))?;
+        self.middleware_stack.push(entry.unbind());
         self.built_middleware = None;
         Ok(())
     }
@@ -1145,7 +1142,10 @@ impl FasterAPIApp {
     /// Returns the list of routes from the underlying router.
     #[getter]
     fn routes(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        self.router.bind(py).getattr("routes").map(pyo3::Bound::unbind)
+        self.router
+            .bind(py)
+            .getattr("routes")
+            .map(pyo3::Bound::unbind)
     }
 
     /// Webhooks router (lazily created on first access).
@@ -1162,7 +1162,9 @@ impl FasterAPIApp {
         let router_cls = py.import("fasterapi._core.app")?.getattr("APIRouter")?;
         let webhooks = router_cls.call0()?;
         // Cache it
-        let dict = if let Some(d) = &self.extra_attrs { d.bind(py).cast::<PyDict>()?.clone() } else {
+        let dict = if let Some(d) = &self.extra_attrs {
+            d.bind(py).cast::<PyDict>()?.clone()
+        } else {
             let d = PyDict::new(py);
             self.extra_attrs = Some(d.clone().into_any().unbind());
             d
@@ -1303,7 +1305,9 @@ impl FasterAPIApp {
             }
             _ => {
                 // Store in extra_attrs dict
-                let dict = if let Some(d) = &self.extra_attrs { d.bind(py).cast::<PyDict>()?.clone() } else {
+                let dict = if let Some(d) = &self.extra_attrs {
+                    d.bind(py).cast::<PyDict>()?.clone()
+                } else {
                     let d = PyDict::new(py);
                     self.extra_attrs = Some(d.clone().into_any().unbind());
                     d

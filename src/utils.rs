@@ -35,11 +35,9 @@ fn is_body_allowed_for_status_code(status_code: Option<&Bound<'_, PyAny>>) -> Py
             return Ok(true);
         }
         // Numeric string — parse to int and check below.
-        let code: i64 = s
-            .parse()
-            .map_err(|_| pyo3::exceptions::PyValueError::new_err(
-                format!("Invalid status code: {s}"),
-            ))?;
+        let code: i64 = s.parse().map_err(|_| {
+            pyo3::exceptions::PyValueError::new_err(format!("Invalid status code: {s}"))
+        })?;
         return Ok(code >= 200 && !NO_BODY_STATUS_CODES.contains(&code));
     }
 
@@ -128,7 +126,10 @@ fn create_model_field(
     };
 
     // Try constructing the ModelField — catch PydanticSchemaGenerationError.
-    let model_field_cls = py.import("_fasterapi")?.getattr("compat")?.getattr("ModelField")?;
+    let model_field_cls = py
+        .import("_fasterapi")?
+        .getattr("compat")?
+        .getattr("ModelField")?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("name", name)?;
     kwargs.set_item("mode", mode)?;
@@ -156,7 +157,13 @@ fn create_model_field(
 /// Replace every non-word character (`[^a-zA-Z0-9_]`) with `_`.
 fn replace_non_word(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -246,9 +253,7 @@ fn get_value_or_default<'py>(
     first_item: &Bound<'py, PyAny>,
     extra_items: &Bound<'py, PyAny>,
 ) -> PyResult<Py<PyAny>> {
-    let dp_cls = py
-        .import("_fasterapi")?
-        .getattr("DefaultPlaceholder")?;
+    let dp_cls = py.import("_fasterapi")?.getattr("DefaultPlaceholder")?;
 
     if !first_item.is_instance(&dp_cls)? {
         return Ok(first_item.clone().unbind());
@@ -268,13 +273,20 @@ fn get_value_or_default<'py>(
 // Module registration
 // ---------------------------------------------------------------------------
 
-pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(is_body_allowed_for_status_code, m)?)?;
-    m.add_function(wrap_pyfunction!(get_path_param_names, m)?)?;
-    m.add_function(wrap_pyfunction!(create_model_field, m)?)?;
-    m.add_function(wrap_pyfunction!(generate_unique_id, m)?)?;
-    m.add_function(wrap_pyfunction!(deep_dict_update, m)?)?;
-    m.add_function(wrap_pyfunction!(get_value_or_default, m)?)?;
+pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
+    let m = PyModule::new(parent.py(), "utils")?;
+    m.add_function(wrap_pyfunction!(is_body_allowed_for_status_code, &m)?)?;
+    m.add_function(wrap_pyfunction!(get_path_param_names, &m)?)?;
+    m.add_function(wrap_pyfunction!(create_model_field, &m)?)?;
+    m.add_function(wrap_pyfunction!(generate_unique_id, &m)?)?;
+    m.add_function(wrap_pyfunction!(deep_dict_update, &m)?)?;
+    m.add_function(wrap_pyfunction!(get_value_or_default, &m)?)?;
+    parent.add_submodule(&m)?;
+    // Also register at top level for direct access
+    parent.add_function(wrap_pyfunction!(is_body_allowed_for_status_code, parent)?)?;
+    parent.add_function(wrap_pyfunction!(generate_unique_id, parent)?)?;
+    parent.add_function(wrap_pyfunction!(deep_dict_update, parent)?)?;
+    parent.add_function(wrap_pyfunction!(get_value_or_default, parent)?)?;
     Ok(())
 }
 

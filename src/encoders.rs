@@ -309,8 +309,12 @@ fn jsonable_encoder(
     )
 }
 
-pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(jsonable_encoder, m)?)?;
+pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
+    let m = PyModule::new(parent.py(), "encoders")?;
+    m.add_function(wrap_pyfunction!(jsonable_encoder, &m)?)?;
+    parent.add_submodule(&m)?;
+    // Also at top level for direct access
+    parent.add_function(wrap_pyfunction!(jsonable_encoder, parent)?)?;
     Ok(())
 }
 

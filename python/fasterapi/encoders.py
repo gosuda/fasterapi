@@ -8,4 +8,5 @@ __all__ = [
     "jsonable_encoder",
 ]
 
-globals().update(export_symbols("fasterapi._core", "fastapi.encoders", __all__))
+# Use vendored FastAPI encoder (handles Pydantic v1, deque, PydanticUndefined).
+globals().update(export_symbols("fastapi.encoders", "fasterapi._core", __all__))
