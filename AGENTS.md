@@ -15,43 +15,16 @@ A thin Python facade in `python/fasterapi/` re-exports Rust types and adds pure-
 ```
 ┌─────────────────────────────────────────────────────┐
 │ python/fasterapi/                                   │
-│   __init__.py   ── re-exports from _core            │
-│   testclient.py ── httpx.ASGITransport (pure Python)│
-│   templating.py ── Jinja2 (pure Python)             │
+│   Re-exports from _core + pure-Python glue          │
+│   (TestClient via httpx, Jinja2 templating)         │
 └────────────────────┬────────────────────────────────┘
                      │ imports fasterapi._core
 ┌────────────────────▼────────────────────────────────┐
 │ src/  (Rust → _core.so via maturin)                 │
-│   lib.rs            #[pymodule] _core               │
-│   asgi/             ASGI types, Request, Response    │
-│   app/              FasterAPI, APIRouter             │
-│   params/           Path, Query, Body, Depends, etc. │
-│   di/               Dependency injection engine      │
-│   openapi/          OpenAPI 3.1.0 schema generation  │
-│   security/         HTTPBearer, OAuth2, APIKey, etc. │
-│   middleware/       CORS, GZip, error handlers       │
-│   server/           Hyper+Tokio HTTP server          │
-│   process/          Fork-based process manager       │
-│   exceptions.rs     HTTPException, ValidationError   │
-│   encoders.rs       jsonable_encoder (serde bridge)  │
-│   status.rs         HTTP status code constants       │
-│   background.rs     BackgroundTasks                  │
-│   datastructures.rs UploadFile, State, URL           │
+│   The entire engine: ASGI, routing, DI, OpenAPI,    │
+│   middleware, server, security, process management   │
 └─────────────────────────────────────────────────────┘
 ```
-
-## Toolchain
-
-| Tool       | Version  | Usage                                |
-|------------|----------|--------------------------------------|
-| Rust       | 1.94.0   | Edition 2024, stable                 |
-| Python     | 3.13     | Runtime target (>=3.10 supported)    |
-| maturin    | 1.12.6   | Build system (Cargo.toml + pyproject.toml) |
-| uv         | 0.10.12  | Python package/venv management       |
-| ruff       | 0.15.6   | Python linter + formatter            |
-| pyright    | 1.1.408  | Python type checker                  |
-| pytest     | 9.x      | Python test runner                   |
-| cargo test |          | Rust test runner                     |
 
 ## Build Commands
 
@@ -88,10 +61,16 @@ PATH=".venv/bin:$PATH" pyright python/fasterapi/
 - Async functions use `pyo3-async-runtimes::tokio::future_into_py()`
 - Naming: Rust snake_case internally, Python-compatible names in `#[pyclass(name = "...")]`
 - `compact_str::CompactString` for short strings, `String` otherwise
-- `indexmap::IndexMap` everywhere JSON key order matters (OpenAPI schemas)
-- `ahash::AHashMap` for internal hash maps where order doesn't matter
-- `parking_lot::Mutex/RwLock` over `std::sync`
+- `indexmap::IndexMap` everywhere JSON key order matters — deterministic OpenAPI schema output
+- `ahash::AHashMap` for internal hash maps where order doesn't matter — faster than default hasher, DoS-resistant
+- `parking_lot::Mutex/RwLock` over `std::sync` — never poisons, faster under contention
 - `smallvec::SmallVec` for small collections (route params, middleware stacks)
+- **Module registration**: every module must export `pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()>` — without it, types are silently absent from Python. See `lib.rs` for the pattern.
+- **Dual pymodule names**: `_core` (maturin) and `_fasterapi` (cargo test) both call `register_python_module()`. New registrations go in that shared function.
+- **Testing feature gate**: `cargo test` runs only pure-Rust tests. Python-backed tests require `--features testing` to link a Python interpreter. Without it, many tests silently skip.
+- **Unsafe code**: `unsafe_code = "deny"` globally. Sole exception: `kernel_fork()` in `process/arbiter.rs` (irreducibly unsafe POSIX FFI).
+- **Lint exceptions**: `too_many_arguments`, `type_complexity`, etc. are allowed — PyO3 `#[pymethods]` inherently produce complex signatures.
+- **Manual Clone for `Py<T>`**: `py-clone` feature is not enabled, so `Py<T>` does not impl `Clone`. Use `clone_ref(py)` inside `Python::attach()`. See `middleware/mod.rs` for the pattern.
 
 ### Python facade
 - Minimal: only re-exports from `fasterapi._core` and pure-Python glue
@@ -109,16 +88,9 @@ PATH=".venv/bin:$PATH" pyright python/fasterapi/
 - Conventional: `feat|fix|refactor|test|chore(scope): description`
 - Atomic: one logical change per commit
 
-## Reference Sources (read-only)
+## Reference Sources
 
-| Directory    | What                         | LOC    |
-|-------------|------------------------------|--------|
-| `fastapi/`  | FastAPI v0.135.1 source      | 19,292 |
-| `starlette/`| Starlette v1.0.0rc1 source   | 6,584  |
-| `uvicorn/`  | Uvicorn source               | 6,120  |
-| `gunicorn/` | Gunicorn source              | 22,411 |
-
-Read these freely. Copy patterns, port logic. But never `import` from them at runtime.
+`fastapi/`, `starlette/`, `uvicorn/`, `gunicorn/` are read-only reference sources. Port patterns freely, but never import from them at runtime.
 
 ## Key Design Decisions
 
@@ -142,13 +114,13 @@ Read these freely. Copy patterns, port logic. But never `import` from them at ru
 7. **HTTP server uses Hyper 1.x** — `hyper::server::conn::http1::Builder` + Tokio TCP listener.
    WebSocket upgrade via `tokio-tungstenite`.
 
-8. **Process manager uses `nix` crate** — `fork()`, signals, heartbeat. Linux-first.
+8. **Process manager uses `rustix` + `signal-hook`** — `kernel_fork()` via rustix, safe signal handling via signal-hook. Linux-first, `#[cfg(unix)]` gated.
 
 ## ASGI Contract (immutable interface)
 
 ```python
 Scope = MutableMapping[str, Any]       # connection metadata
-Message = MutableMapping[str, Any]     # protocol message  
+Message = MutableMapping[str, Any]     # protocol message
 Receive = Callable[[], Awaitable[Message]]
 Send = Callable[[Message], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
@@ -156,16 +128,3 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 All Rust ASGI types must bridge to/from these Python types via PyO3.
 
-## Crate Dependencies (key ones)
-
-| Crate                  | Version | Purpose                        |
-|------------------------|---------|--------------------------------|
-| pyo3                   | 0.28.2  | Python bindings                |
-| pyo3-async-runtimes    | 0.28.0  | Async bridge (tokio)           |
-| tokio                  | 1.50    | Async runtime                  |
-| hyper                  | 1.8     | HTTP server                    |
-| matchit                | 0.9.1   | URL router (radix trie)        |
-| serde_json             | 1.0.149 | JSON serialization             |
-| indexmap                | 2.13    | Ordered maps (OpenAPI)         |
-| multer                 | 3.1     | Multipart form parsing         |
-| tokio-tungstenite      | 0.29    | WebSocket                      |
