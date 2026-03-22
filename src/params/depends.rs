@@ -16,16 +16,19 @@ pub struct Depends {
     pub dependency: Option<Py<PyAny>>,
     #[pyo3(get)]
     pub use_cache: bool,
+    #[pyo3(get)]
+    pub scope: Option<String>,
 }
 
 #[pymethods]
 impl Depends {
     #[new]
-    #[pyo3(signature = (dependency=None, *, use_cache=true))]
-    fn new(dependency: Option<Py<PyAny>>, use_cache: bool) -> Self {
+    #[pyo3(signature = (dependency=None, *, use_cache=true, scope=None))]
+    fn new(dependency: Option<Py<PyAny>>, use_cache: bool, scope: Option<String>) -> Self {
         Self {
             dependency,
             use_cache,
+            scope,
         }
     }
 
@@ -38,8 +41,8 @@ impl Depends {
             None => "None".to_owned(),
         };
         format!(
-            "Depends(dependency={dep_repr}, use_cache={})",
-            self.use_cache
+            "Depends(dependency={dep_repr}, use_cache={}, scope={:?})",
+            self.use_cache, self.scope
         )
     }
 
@@ -78,6 +81,7 @@ impl Security {
         (
             Security { scopes },
             Depends {
+                scope: None,
                 dependency,
                 use_cache,
             },
@@ -113,14 +117,14 @@ mod tests {
 
     #[test]
     fn depends_defaults() {
-        let d = Depends::new(None, true);
+        let d = Depends::new(None, true, None);
         assert!(d.dependency.is_none());
         assert!(d.use_cache);
     }
 
     #[test]
     fn depends_no_cache() {
-        let d = Depends::new(None, false);
+        let d = Depends::new(None, false, None);
         assert!(!d.use_cache);
     }
 
@@ -130,7 +134,7 @@ mod tests {
     fn depends_with_dependency() {
         Python::try_attach(|py| {
             let obj: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
-            let d = Depends::new(Some(obj), true);
+            let d = Depends::new(Some(obj), true, None);
             assert!(d.dependency.is_some());
             let val: i64 = d.dependency.unwrap().extract(py).unwrap();
             assert_eq!(val, 42);
@@ -141,8 +145,8 @@ mod tests {
     #[cfg(feature = "testing")]
     fn depends_hash_deterministic() {
         Python::try_attach(|py| {
-            let d1 = Depends::new(None, true);
-            let d2 = Depends::new(None, true);
+            let d1 = Depends::new(None, true, None);
+            let d2 = Depends::new(None, true, None);
             assert_eq!(d1.__hash__(py).unwrap(), d2.__hash__(py).unwrap());
         });
     }
@@ -171,7 +175,7 @@ mod tests {
 
     #[test]
     fn depends_dependency_is_none() {
-        let d = Depends::new(None, true);
+        let d = Depends::new(None, true, None);
         assert!(d.dependency.is_none());
     }
 
@@ -223,7 +227,7 @@ mod tests {
     fn depends_frozen_fields_accessible() {
         // Verify the struct fields are accessible (pyclass(frozen) makes them immutable
         // from Python; from Rust we can still read them).
-        let d = Depends::new(None, true);
+        let d = Depends::new(None, true, None);
         let _ = d.use_cache;
         let _ = &d.dependency;
     }
@@ -235,7 +239,7 @@ mod tests {
     fn depends_with_python_callable() {
         Python::try_attach(|py| {
             let func = py.eval(c"lambda: 42", None, None).unwrap().unbind();
-            let d = Depends::new(Some(func), true);
+            let d = Depends::new(Some(func), true, None);
             assert!(d.dependency.is_some());
             // Call it and verify it returns 42.
             let result: i64 = d
@@ -253,8 +257,8 @@ mod tests {
     #[cfg(feature = "testing")]
     fn depends_hash_differs_with_cache_flag() {
         Python::try_attach(|py| {
-            let d1 = Depends::new(None, true);
-            let d2 = Depends::new(None, false);
+            let d1 = Depends::new(None, true, None);
+            let d2 = Depends::new(None, false, None);
             assert_ne!(d1.__hash__(py).unwrap(), d2.__hash__(py).unwrap());
         });
     }
@@ -265,8 +269,8 @@ mod tests {
         Python::try_attach(|py| {
             let obj1: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
             let obj2: Py<PyAny> = 42_i64.into_pyobject(py).unwrap().unbind().into();
-            let d1 = Depends::new(Some(obj1), true);
-            let d2 = Depends::new(Some(obj2), true);
+            let d1 = Depends::new(Some(obj1), true, None);
+            let d2 = Depends::new(Some(obj2), true, None);
             assert_eq!(d1.__hash__(py).unwrap(), d2.__hash__(py).unwrap());
         });
     }
@@ -275,7 +279,7 @@ mod tests {
     #[cfg(feature = "testing")]
     fn depends_repr_none_dep() {
         Python::try_attach(|py| {
-            let d = Depends::new(None, true);
+            let d = Depends::new(None, true, None);
             let r = d.__repr__(py);
             assert!(r.contains("None"), "repr should contain None: {r}");
             assert!(
@@ -289,7 +293,7 @@ mod tests {
     #[cfg(feature = "testing")]
     fn depends_repr_use_cache_false() {
         Python::try_attach(|py| {
-            let d = Depends::new(None, false);
+            let d = Depends::new(None, false, None);
             let r = d.__repr__(py);
             assert!(
                 r.contains("False") || r.contains("false"),

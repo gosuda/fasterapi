@@ -184,6 +184,10 @@ pub struct FasterAPIApp {
     pub generate_unique_id_function: Py<PyAny>,
     #[pyo3(get)]
     pub strict_content_type: bool,
+    /// Override for the `openapi()` method (set via `app.openapi = custom_func`).
+    openapi_override: Option<Py<PyAny>>,
+    /// Catch-all for dynamic attributes set by users.
+    extra_attrs: Option<Py<PyAny>>, // PyDict
     /// Built middleware chain (lazily constructed on first `__call__`).
     built_middleware: Option<Py<PyAny>>,
 }
@@ -358,6 +362,8 @@ impl FasterAPIApp {
                 .unwrap_or(default_generate_unique_id_function(py)?),
             strict_content_type,
             built_middleware: None,
+            openapi_override: None,
+            extra_attrs: None,
         })
     }
 
@@ -1154,6 +1160,10 @@ impl FasterAPIApp {
     // -----------------------------------------------------------------
 
     fn openapi(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        // If user overrode `app.openapi = custom_func`, call that instead.
+        if let Some(ovr) = &self.openapi_override {
+            return ovr.bind(py).call0().map(|r| r.unbind());
+        }
         if let Some(schema) = self.openapi_schema.as_ref() {
             return Ok(schema.clone_ref(py));
         }
@@ -1263,6 +1273,49 @@ impl FasterAPIApp {
             }
             Python::attach(|py| Ok(py.None()))
         })
+    }
+
+    fn __setattr__(&mut self, py: Python<'_>, name: &str, value: Py<PyAny>) -> PyResult<()> {
+        match name {
+            "openapi" => {
+                self.openapi_override = Some(value);
+                Ok(())
+            }
+            "openapi_schema" => {
+                self.openapi_schema = Some(value);
+                Ok(())
+            }
+            _ => {
+                // Store in extra_attrs dict
+                let dict = match &self.extra_attrs {
+                    Some(d) => d.bind(py).cast::<PyDict>()?.clone(),
+                    None => {
+                        let d = PyDict::new(py);
+                        self.extra_attrs = Some(d.clone().into_any().unbind());
+                        d
+                    }
+                };
+                dict.set_item(name, value)?;
+                Ok(())
+            }
+        }
+    }
+
+    fn __getattr__(&self, py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
+        if name == "openapi" {
+            if let Some(ovr) = &self.openapi_override {
+                return Ok(ovr.clone_ref(py));
+            }
+        }
+        if let Some(extra) = &self.extra_attrs {
+            let dict = extra.bind(py).cast::<PyDict>()?;
+            if let Some(val) = dict.get_item(name)? {
+                return Ok(val.unbind());
+            }
+        }
+        Err(pyo3::exceptions::PyAttributeError::new_err(format!(
+            "'FasterAPI' object has no attribute {name:?}"
+        )))
     }
 
     fn __repr__(&self) -> String {

@@ -404,7 +404,7 @@ fn create_depends(
     dependency: Option<Py<PyAny>>,
     use_cache: bool,
 ) -> PyResult<Py<Depends>> {
-    Py::new(py, Depends { dependency, use_cache })
+    Py::new(py, Depends { dependency, use_cache, scope: None })
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +419,7 @@ fn create_security(
     scopes: Option<Vec<String>>,
     use_cache: bool,
 ) -> PyResult<Py<Security>> {
-    let parent = Depends { dependency, use_cache };
+    let parent = Depends { dependency, use_cache, scope: None };
     Py::new(py, (Security { scopes }, parent))
 }
 

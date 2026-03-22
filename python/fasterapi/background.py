@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from ._vendor import import_module_fallback
-
-BackgroundTasks = import_module_fallback("fasterapi._core", "fastapi.background").BackgroundTasks
+from starlette.background import BackgroundTasks as BackgroundTasks
 
 __all__ = ["BackgroundTasks"]
