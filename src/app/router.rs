@@ -3,7 +3,7 @@
 use std::ffi::CString;
 
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PyModule};
+use pyo3::types::{PyDict, PyList, PyModule, PyTuple};
 use pyo3_async_runtimes::tokio::{future_into_py, into_future};
 
 // ---------------------------------------------------------------------------
@@ -1329,94 +1329,130 @@ impl APIRouter {
         let receive_obj = receive.clone_ref(py);
         let send_obj = send.clone_ref(py);
         future_into_py(py, async move {
-            let awaitable = Python::attach(|py| -> PyResult<Option<Py<PyAny>>> {
+            // Check scope type for lifespan handling.
+            let scope_type: String = Python::attach(|py| {
                 let scope_dict = scope_obj.bind(py).cast::<PyDict>()?;
-                let scope_type: String = scope_dict
+                scope_dict
                     .get_item("type")?
                     .map(|v| v.extract())
                     .transpose()?
-                    .unwrap_or_default();
+                    .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("scope missing 'type'"))
+            })?;
+
+            // Handle lifespan protocol: startup → complete → shutdown → complete.
+            if scope_type == "lifespan" {
+                // receive startup event
+                let startup_fut = Python::attach(|py| into_future(receive_obj.bind(py).call0()?))?;
+                let _ = startup_fut.await?;
+                // send startup.complete
+                let complete_fut = Python::attach(|py| {
+                    let msg = PyDict::new(py);
+                    msg.set_item("type", "lifespan.startup.complete")?;
+                    into_future(send_obj.bind(py).call1((msg,))?)
+                })?;
+                let _ = complete_fut.await?;
+                // receive shutdown event
+                let shutdown_fut = Python::attach(|py| into_future(receive_obj.bind(py).call0()?))?;
+                let _ = shutdown_fut.await?;
+                // send shutdown.complete
+                let done_fut = Python::attach(|py| {
+                    let msg = PyDict::new(py);
+                    msg.set_item("type", "lifespan.shutdown.complete")?;
+                    into_future(send_obj.bind(py).call1((msg,))?)
+                })?;
+                let _ = done_fut.await?;
+                return Python::attach(|py| Ok(py.None()));
+            }
+
+            // Non-lifespan: route matching.
+            let awaitable = Python::attach(|py| -> PyResult<Option<Py<PyAny>>> {
+                let scope_dict = scope_obj.bind(py).cast::<PyDict>()?;
+
+                // -------------------------------------------------------
+                // Starlette-compatible route matching via route.matches()
+                // -------------------------------------------------------
+                let route_list = routes.bind(py).cast::<PyList>()?;
+                let mut partial_route: Option<Bound<'_, PyAny>> = None;
+                let mut partial_scope: Option<Bound<'_, PyAny>> = None;
+
+                for route in route_list.iter() {
+                    // route.matches(scope) -> (Match, child_scope)
+                    let Ok(match_result) = route.call_method1("matches", (scope_dict,)) else {
+                        continue; // skip routes without matches()
+                    };
+                    let result_tuple = match_result.cast::<PyTuple>()?;
+                    let match_val: i32 = result_tuple.get_item(0)?.getattr("value")?.extract()?;
+                    let child_scope = result_tuple.get_item(1)?;
+
+                    if match_val == 2 {
+                        // Match.FULL — update scope and dispatch.
+                        scope_dict.call_method1("update", (&child_scope,))?;
+                        let result = route.call_method1(
+                            "handle",
+                            (
+                                scope_obj.clone_ref(py),
+                                receive_obj.clone_ref(py),
+                                send_obj.clone_ref(py),
+                            ),
+                        )?;
+                        return maybe_awaitable(py, result);
+                    } else if match_val == 1 && partial_route.is_none() {
+                        // Match.PARTIAL — remember first partial.
+                        partial_route = Some(route.clone());
+                        partial_scope = Some(child_scope);
+                    }
+                    // Match.NONE (0) — continue.
+                }
+
+                // Dispatch first partial match if any.
+                if let (Some(route), Some(child)) = (partial_route, partial_scope) {
+                    scope_dict.call_method1("update", (&child,))?;
+                    let result = route.call_method1(
+                        "handle",
+                        (
+                            scope_obj.clone_ref(py),
+                            receive_obj.clone_ref(py),
+                            send_obj.clone_ref(py),
+                        ),
+                    )?;
+                    return maybe_awaitable(py, result);
+                }
+
+                // -------------------------------------------------------
+                // Redirect slashes: try alternate path (with/without '/').
+                // -------------------------------------------------------
                 let path: String = scope_dict
                     .get_item("path")?
                     .map(|v| v.extract())
                     .transpose()?
                     .unwrap_or_default();
 
-                let route_list = routes.bind(py).cast::<PyList>()?;
-                for route in route_list.iter() {
-                    // Each route is a fastapi.routing.APIRoute (or similar)
-                    // with a `.path` and an ASGI `.__call__` / `.app`.
-                    let route_path: String = match route.getattr("path_format") {
-                        Ok(p) => p.extract().unwrap_or_default(),
-                        Err(_) => match route.getattr("path") {
-                            Ok(p) => p.extract().unwrap_or_default(),
-                            Err(_) => continue,
-                        },
-                    };
-
-                    // Use path_regex for proper matching if available,
-                    // falling back to exact match.
-                    let matched = if let Ok(regex) = route.getattr("path_regex") {
-                        if !regex.is_none() {
-                            regex
-                                .call_method1("fullmatch", (&path,))
-                                .map_or(false, |m| !m.is_none())
-                        } else {
-                            route_path == path
-                        }
+                if redirect_slashes && scope_type == "http" && path != "/" {
+                    let redirect_scope = scope_dict.call_method0("copy")?;
+                    let redir_dict = redirect_scope.cast::<PyDict>()?;
+                    if path.ends_with('/') {
+                        let trimmed = path.trim_end_matches('/');
+                        redir_dict.set_item("path", trimmed)?;
                     } else {
-                        route_path == path
-                    };
-                    if matched {
-                        // Check method match for HTTP routes.
-                        if scope_type == "http" {
-                            if let Ok(methods_attr) = route.getattr("methods") {
-                                if !methods_attr.is_none() {
-                                    let method: String = scope_dict
-                                        .get_item("method")?
-                                        .map(|v| v.extract())
-                                        .transpose()?
-                                        .unwrap_or_default();
-                                    let methods_set = methods_attr.cast::<pyo3::types::PySet>()?;
-                                    if !methods_set.contains(method.to_uppercase())? {
-                                        continue;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Found a matching route — call its ASGI handler.
-                        let app = if let Ok(a) = route.getattr("app") {
-                            a
-                        } else {
-                            route.clone()
-                        };
-                        let result = app.call1((
-                            scope_obj.clone_ref(py),
-                            receive_obj.clone_ref(py),
-                            send_obj.clone_ref(py),
-                        ))?;
-                        return maybe_awaitable(py, result);
+                        let slashed = format!("{path}/");
+                        redir_dict.set_item("path", slashed)?;
                     }
-                }
-
-                // Redirect slashes: try with/without trailing slash.
-                if redirect_slashes && scope_type == "http" {
-                    let alt_path = if path.ends_with('/') {
-                        path.trim_end_matches('/').to_owned()
-                    } else {
-                        format!("{path}/")
-                    };
                     for route in route_list.iter() {
-                        let route_path: String = match route.getattr("path") {
-                            Ok(p) => p.extract().unwrap_or_default(),
-                            Err(_) => continue,
+                        let Ok(mr) = route.call_method1("matches", (redir_dict,)) else {
+                            continue;
                         };
-                        if route_path == alt_path {
-                            // Send a redirect response.
-                            let redirect = py.import("starlette.responses")?;
-                            let response =
-                                redirect.getattr("RedirectResponse")?.call1((&alt_path,))?;
+                        let rt = mr.cast::<PyTuple>()?;
+                        let mv: i32 = rt.get_item(0)?.getattr("value")?.extract()?;
+                        if mv != 0 {
+                            let url_cls = py.import("starlette.datastructures")?.getattr("URL")?;
+                            let kwargs = PyDict::new(py);
+                            kwargs.set_item("scope", redir_dict)?;
+                            let url = url_cls.call((), Some(&kwargs))?;
+                            let redirect_cls = py
+                                .import("starlette.responses")?
+                                .getattr("RedirectResponse")?;
+                            let url_str = url.call_method0("__str__")?;
+                            let response = redirect_cls.call1((&url_str,))?;
                             let result = response.call1((
                                 scope_obj.clone_ref(py),
                                 receive_obj.clone_ref(py),
@@ -1427,12 +1463,28 @@ impl APIRouter {
                     }
                 }
 
-                // No matching route — return 404.
-                let starlette_responses = py.import("starlette.responses")?;
-                let not_found = starlette_responses
-                    .getattr("PlainTextResponse")?
-                    .call1(("Not Found", 404))?;
-                let result = not_found.call1((
+                // -------------------------------------------------------
+                // No match — send 404 (HTTP) or close (WebSocket).
+                // -------------------------------------------------------
+                if scope_type == "websocket" {
+                    let ws_close = py
+                        .import("starlette.websockets")?
+                        .getattr("WebSocketClose")?
+                        .call0()?;
+                    let result = ws_close.call1((
+                        scope_obj.clone_ref(py),
+                        receive_obj.clone_ref(py),
+                        send_obj.clone_ref(py),
+                    ))?;
+                    return maybe_awaitable(py, result);
+                }
+                let not_found = py
+                    .import("starlette.responses")?
+                    .getattr("PlainTextResponse")?;
+                let kwargs = PyDict::new(py);
+                kwargs.set_item("status_code", 404_i32)?;
+                let response = not_found.call(("Not Found",), Some(&kwargs))?;
+                let result = response.call1((
                     scope_obj.clone_ref(py),
                     receive_obj.clone_ref(py),
                     send_obj.clone_ref(py),
