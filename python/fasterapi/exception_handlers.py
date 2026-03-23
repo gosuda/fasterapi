@@ -6,6 +6,13 @@ from .responses import JSONResponse
 
 
 async def http_exception_handler(request: Any, exc: Any) -> JSONResponse:
+    headers = getattr(exc, "headers", None)
+    if headers:
+        return JSONResponse(
+            {"detail": getattr(exc, "detail", None)},
+            status_code=getattr(exc, "status_code", 500),
+            headers=headers,
+        )
     return JSONResponse(
         {"detail": getattr(exc, "detail", None)},
         status_code=getattr(exc, "status_code", 500),

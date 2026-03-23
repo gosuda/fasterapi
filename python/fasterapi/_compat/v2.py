@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools as _functools
 from typing import Any
 
 try:
@@ -45,8 +46,9 @@ try:
         with_info_plain_validator_function as with_info_plain_validator_function,
     )
 
-    def get_cached_model_fields(model: Any) -> list[Any]:
-        return get_model_fields(model)
+    @_functools.lru_cache
+    def get_cached_model_fields(model: Any) -> tuple[Any, ...]:  # type: ignore[misc]
+        return tuple(get_model_fields(model))
 
     def get_flat_models_from_fields(*args: Any, **kwargs: Any) -> set[Any]:
         return set()
