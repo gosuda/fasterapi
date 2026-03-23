@@ -273,6 +273,8 @@ pub struct APIRouter {
     pub redirect_slashes: bool,
     #[pyo3(get)]
     pub dependency_overrides_provider: Option<Py<PyAny>>,
+    #[pyo3(get, set)]
+    pub route_class: Option<Py<PyAny>>,
 }
 
 impl APIRouter {
@@ -324,6 +326,7 @@ impl APIRouter {
             strict_content_type,
             redirect_slashes,
             dependency_overrides_provider,
+            route_class: None,
         })
     }
 }
@@ -336,6 +339,7 @@ fn default_response_class_value(py: Python<'_>) -> PyResult<Py<PyAny>> {
 
 #[pymethods]
 impl APIRouter {
+    #[allow(clippy::similar_names)]
     #[new]
     #[pyo3(signature = (
         *,
@@ -379,10 +383,9 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
         strict_content_type: bool,
     ) -> PyResult<Self> {
-        // `default` and `route_class` are accepted for API compatibility but
-        // not stored — the native router does not need them.
-        let _ = (default, route_class);
-        Self::create(
+        // `default` is accepted for API compatibility but not stored.
+        let _ = default;
+        let mut router = Self::create(
             py,
             prefix,
             tags,
@@ -400,7 +403,9 @@ impl APIRouter {
             strict_content_type,
             redirect_slashes,
             dependency_overrides_provider,
-        )
+        )?;
+        router.route_class = route_class;
+        Ok(router)
     }
 
     // -----------------------------------------------------------------
