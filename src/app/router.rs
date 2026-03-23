@@ -1483,12 +1483,12 @@ impl APIRouter {
                     ))?;
                     return maybe_awaitable(py, result);
                 }
-                let not_found = py
-                    .import("starlette.responses")?
-                    .getattr("PlainTextResponse")?;
+                let not_found = py.import("fasterapi.responses")?.getattr("JSONResponse")?;
                 let kwargs = PyDict::new(py);
                 kwargs.set_item("status_code", 404_i32)?;
-                let response = not_found.call(("Not Found",), Some(&kwargs))?;
+                let content = PyDict::new(py);
+                content.set_item("detail", "Not Found")?;
+                let response = not_found.call((content,), Some(&kwargs))?;
                 let result = response.call1((
                     scope_obj.clone_ref(py),
                     receive_obj.clone_ref(py),
