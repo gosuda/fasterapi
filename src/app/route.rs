@@ -452,33 +452,39 @@ def get_request_handler(
                     status_code=status_code,
                     solved_result=solved_result,
                 )
-                # Use the fast path (dump_json) when no custom response
-                # class was set and a response field with a TypeAdapter
-                # exists.
-                use_dump_json = response_field is not None and isinstance(
-                    response_class, DefaultPlaceholder
-                )
-                content = await serialize_response(
-                    field=response_field,
-                    response_content=raw_response,
-                    include=response_model_include,
-                    exclude=response_model_exclude,
-                    by_alias=response_model_by_alias,
-                    exclude_unset=response_model_exclude_unset,
-                    exclude_defaults=response_model_exclude_defaults,
-                    exclude_none=response_model_exclude_none,
-                    is_coroutine=is_coroutine,
-                    endpoint_ctx=endpoint_ctx,
-                    dump_json=use_dump_json,
-                )
-                if use_dump_json:
-                    response = Response(
-                        content=content,
-                        media_type="application/json",
-                        **response_args,
-                    )
+                # If the endpoint returns an async/sync generator and
+                # the response class handles streaming (e.g. EventSourceResponse),
+                # pass it directly without serialization.
+                if inspect.isasyncgen(raw_response) or inspect.isgenerator(raw_response):
+                    response = actual_response_class(raw_response, **response_args)
                 else:
-                    response = actual_response_class(content, **response_args)
+                    # Use the fast path (dump_json) when no custom response
+                    # class was set and a response field with a TypeAdapter
+                    # exists.
+                    use_dump_json = response_field is not None and isinstance(
+                        response_class, DefaultPlaceholder
+                    )
+                    content = await serialize_response(
+                        field=response_field,
+                        response_content=raw_response,
+                        include=response_model_include,
+                        exclude=response_model_exclude,
+                        by_alias=response_model_by_alias,
+                        exclude_unset=response_model_exclude_unset,
+                        exclude_defaults=response_model_exclude_defaults,
+                        exclude_none=response_model_exclude_none,
+                        is_coroutine=is_coroutine,
+                        endpoint_ctx=endpoint_ctx,
+                        dump_json=use_dump_json,
+                    )
+                    if use_dump_json:
+                        response = Response(
+                            content=content,
+                            media_type='application/json',
+                            **response_args,
+                        )
+                    else:
+                        response = actual_response_class(content, **response_args)
                 if not is_body_allowed_for_status_code(response.status_code):
                     response.body = b""
                 response.headers.raw.extend(
