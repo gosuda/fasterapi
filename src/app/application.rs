@@ -1066,17 +1066,33 @@ impl FasterAPIApp {
         Ok(())
     }
 
-    fn middleware(&self, py: Python<'_>, middleware_type: String) -> PyResult<Py<PyAny>> {
-        // Return a decorator that wraps the app with middleware.
+    fn middleware(
+        slf: &Bound<'_, Self>,
+        py: Python<'_>,
+        middleware_type: String,
+    ) -> PyResult<Py<PyAny>> {
+        // Return a decorator that registers a middleware function.
+        // @app.middleware("http") pattern from starlette.
         let _ = middleware_type;
+        let app_ref = slf.as_any().clone().unbind();
         let decorator = pyo3::types::PyCFunction::new_closure(
             py,
             None,
             None,
-            |args: &Bound<'_, pyo3::types::PyTuple>,
-             _kwargs: Option<&Bound<'_, PyDict>>|
-             -> PyResult<Py<PyAny>> {
+            move |args: &Bound<'_, pyo3::types::PyTuple>,
+                  _kwargs: Option<&Bound<'_, PyDict>>|
+                  -> PyResult<Py<PyAny>> {
+                let py = args.py();
                 let func = args.get_item(0)?;
+                // Register via add_middleware with BaseHTTPMiddleware dispatch pattern.
+                let base_mw = py
+                    .import("starlette.middleware.base")?
+                    .getattr("BaseHTTPMiddleware")?;
+                let kwargs = PyDict::new(py);
+                kwargs.set_item("dispatch", &func)?;
+                app_ref
+                    .bind(py)
+                    .call_method("add_middleware", (base_mw,), Some(&kwargs))?;
                 Ok(func.unbind())
             },
         )?;
