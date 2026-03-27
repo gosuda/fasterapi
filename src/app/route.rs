@@ -927,6 +927,7 @@ class APIWebSocketRoute(starlette_routing.WebSocketRoute):
         self.endpoint = endpoint
         self.name = get_name(endpoint) if name is None else name
         self.dependencies = list(dependencies or [])
+        self.dependency_overrides_provider = dependency_overrides_provider
         self.path_regex, self.path_format, self.param_convertors = compile_path(path)
         self.dependant = get_dependant(
             path=self.path_format, call=self.endpoint
@@ -946,7 +947,17 @@ class APIWebSocketRoute(starlette_routing.WebSocketRoute):
         self.app = websocket_session(
             get_websocket_app(
                 dependant=self.dependant,
-                dependency_overrides_provider=dependency_overrides_provider,
+                dependency_overrides_provider=self.dependency_overrides_provider,
+                embed_body_fields=self._embed_body_fields,
+            )
+        )
+
+    def rebuild_route_handler(self):
+        """Rebuild the WebSocket ASGI app with the current dependency_overrides_provider."""
+        self.app = websocket_session(
+            get_websocket_app(
+                dependant=self.dependant,
+                dependency_overrides_provider=self.dependency_overrides_provider,
                 embed_body_fields=self._embed_body_fields,
             )
         )
