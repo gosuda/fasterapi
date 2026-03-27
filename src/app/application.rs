@@ -1245,8 +1245,94 @@ impl FasterAPIApp {
     }
 
     fn build_middleware_stack(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        // Start with the router as the innermost app.
-        let mut app: Py<PyAny> = self.router.clone_ref(py).into_any();
+        // Wrap the router with lifespan handling so that on_startup/on_shutdown
+        // handlers are executed during the ASGI lifespan protocol.
+        let lifespan_code = r"
+import asyncio
+import inspect
+from contextlib import contextmanager, asynccontextmanager
+
+class _LifespanWrapper:
+    def __init__(self, app, on_startup, on_shutdown, lifespan):
+        self.app = app
+        self.on_startup = list(on_startup or [])
+        self.on_shutdown = list(on_shutdown or [])
+        self.lifespan_handler = lifespan
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'lifespan':
+            await self.app(scope, receive, send)
+            return
+        started = False
+        app = scope.get('app')
+        try:
+            event = await receive()
+            if self.lifespan_handler is not None:
+                lifespan_fn = self.lifespan_handler
+                # Wrap generator functions in context managers
+                if inspect.isasyncgenfunction(lifespan_fn):
+                    lifespan_fn = asynccontextmanager(lifespan_fn)
+                elif inspect.isgeneratorfunction(lifespan_fn):
+                    lifespan_fn = contextmanager(lifespan_fn)
+                ctx = lifespan_fn(app)
+                if hasattr(ctx, '__aenter__'):
+                    state = await ctx.__aenter__()
+                else:
+                    state = ctx.__enter__()
+                if state is not None:
+                    if 'state' not in scope:
+                        scope['state'] = {}
+                    scope['state'].update(state)
+            for handler in self.on_startup:
+                if asyncio.iscoroutinefunction(handler):
+                    await handler()
+                else:
+                    handler()
+            await send({'type': 'lifespan.startup.complete'})
+            started = True
+            event = await receive()
+        except Exception as exc:
+            if not started:
+                await send({'type': 'lifespan.startup.failed', 'message': str(exc)})
+            raise
+        finally:
+            for handler in self.on_shutdown:
+                if asyncio.iscoroutinefunction(handler):
+                    await handler()
+                else:
+                    handler()
+            if self.lifespan_handler is not None and started:
+                try:
+                    if hasattr(ctx, '__aexit__'):
+                        await ctx.__aexit__(None, None, None)
+                    else:
+                        ctx.__exit__(None, None, None)
+                except Exception:
+                    pass
+            if started:
+                await send({'type': 'lifespan.shutdown.complete'})
+";
+        let lifespan_cstr = std::ffi::CString::new(lifespan_code)
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+        let lifespan_mod = PyModule::from_code(
+            py,
+            &lifespan_cstr,
+            c"fasterapi_lifespan.py",
+            c"fasterapi_lifespan",
+        )?;
+        let wrapper_cls = lifespan_mod.getattr("_LifespanWrapper")?;
+        let router_ref = self.router.bind(py);
+        let router_borrow = router_ref.borrow();
+        let on_startup = PyList::new(py, router_borrow.on_startup.iter().map(|h| h.bind(py)))?;
+        let on_shutdown = PyList::new(py, router_borrow.on_shutdown.iter().map(|h| h.bind(py)))?;
+        let lifespan_obj = match &router_borrow.lifespan {
+            Some(ls) => ls.bind(py).clone().into_any(),
+            None => py.None().into_bound(py),
+        };
+        drop(router_borrow);
+        let mut app: Py<PyAny> = wrapper_cls
+            .call1((&router_ref, &on_startup, &on_shutdown, &lifespan_obj))?
+            .unbind();
 
         // Apply middleware in reverse order (outermost last → first in stack).
         for record in self.middleware_stack.iter().rev() {
