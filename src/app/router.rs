@@ -1467,6 +1467,13 @@ impl APIRouter {
         include_in_schema: bool,
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<()> {
+        // Prevent including a router into itself.
+        if slf.as_any().is(router.as_any()) {
+            return Err(pyo3::exceptions::PyAssertionError::new_err(
+                "Cannot include the same APIRouter instance into itself. \
+                 Did you mean to include a different router?",
+            ));
+        }
         let helper = load_routing_helper(py)?;
         let kwargs = PyDict::new(py);
         kwargs.set_item("prefix", &prefix)?;

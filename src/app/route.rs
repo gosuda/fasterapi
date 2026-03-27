@@ -786,6 +786,14 @@ class APIRoute(starlette_routing.Route):
         self.stream_item_type = None
         if _response_model_default:
             return_annotation = get_typed_return_annotation(endpoint)
+            # Check for Pydantic v1 models in return annotation
+            try:
+                from pydantic.v1 import BaseModel as V1BaseModel
+                if lenient_issubclass(return_annotation, V1BaseModel):
+                    from fasterapi.exceptions import PydanticV1NotSupportedError
+                    raise PydanticV1NotSupportedError()
+            except ImportError:
+                pass
             if (lenient_issubclass(return_annotation, Response)
                     or lenient_issubclass(return_annotation, _RUST_RESPONSE_TYPES)):
                 response_model = None

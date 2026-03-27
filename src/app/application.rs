@@ -1427,19 +1427,27 @@ class _LifespanWrapper:
             }
         }
 
-        // Wrap in ExceptionMiddleware as the outermost layer.
+        // Wrap in ExceptionMiddleware. Filter out the 'Exception' handler
+        // since it must live on ServerErrorMiddleware (which re-raises after handling).
+        let handlers_dict = self.exception_handlers.bind(py).cast::<PyDict>()?;
+        let exception_cls = py.import("builtins")?.getattr("Exception")?;
+        let filtered_handlers = PyDict::new(py);
+        for (k, v) in handlers_dict.iter() {
+            if !k.eq(&exception_cls)? {
+                filtered_handlers.set_item(k, v)?;
+            }
+        }
         let exc_mw_cls = py
             .import("starlette.middleware.exceptions")?
             .getattr("ExceptionMiddleware")?;
         let exc_kwargs = PyDict::new(py);
         exc_kwargs.set_item("app", app.bind(py))?;
-        exc_kwargs.set_item("handlers", self.exception_handlers.bind(py))?;
+        exc_kwargs.set_item("handlers", &filtered_handlers)?;
         exc_kwargs.set_item("debug", self.debug)?;
         app = exc_mw_cls.call((), Some(&exc_kwargs))?.unbind();
 
         // Install default handlers for HTTPException and
         // RequestValidationError if not already configured.
-        let handlers_dict = self.exception_handlers.bind(py).cast::<PyDict>()?;
         let exc_mw_bound = app.bind(py);
 
         // HTTPException handler — only add default if user hasn't registered
@@ -1451,8 +1459,7 @@ class _LifespanWrapper:
         let starlette_http_exc_cls = py
             .import("starlette.exceptions")?
             .getattr("HTTPException")?;
-        let user_has_http_handler = handlers_dict.contains(&http_exc_cls)?
-            || handlers_dict.contains(&starlette_http_exc_cls)?;
+        let user_has_http_handler = handlers_dict.contains(&http_exc_cls)?;
         if !user_has_http_handler {
             let handler = py
                 .import("fasterapi.exception_handlers")?
@@ -1493,12 +1500,18 @@ class _LifespanWrapper:
         }
 
         // Wrap in ServerErrorMiddleware as the outermost layer.
+        // If the user registered an Exception handler, pass it to ServerErrorMiddleware
+        // so it handles generic exceptions (and re-raises for TestClient to catch).
         let server_mw_cls = py
             .import("starlette.middleware.errors")?
             .getattr("ServerErrorMiddleware")?;
         let server_kwargs = PyDict::new(py);
         server_kwargs.set_item("app", app.bind(py))?;
         server_kwargs.set_item("debug", self.debug)?;
+        // exception_cls already declared above
+        if let Ok(Some(exc_handler)) = handlers_dict.get_item(&exception_cls) {
+            server_kwargs.set_item("handler", exc_handler)?;
+        }
         app = server_mw_cls.call((), Some(&server_kwargs))?.unbind();
 
         self.built_middleware = Some(app.clone_ref(py));
@@ -1812,7 +1825,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         // Python 3.12+: use markcoroutinefunction on the __call__ descriptor
         let call_method = cls.getattr("__call__")?;
         let _ = mark_fn.call1((&call_method,));
-        // Also mark the class itself (for asyncio.iscoroutinefunction fallback)
+        // Also mark the class itself (for older starlette / <3.13)
         let _ = mark_fn.call1((&cls,));
     }
     // Always set the asyncio sentinel as well (for older starlette / <3.13)
