@@ -170,7 +170,7 @@ pub struct FasterAPIApp {
     pub redirect_slashes: bool,
     #[pyo3(get)]
     pub default_response_class: Py<PyAny>,
-    #[pyo3(get)]
+    #[pyo3(get, set)]
     pub dependency_overrides: Py<PyAny>,
     #[pyo3(get)]
     pub responses: Option<Py<PyAny>>,
@@ -194,6 +194,7 @@ pub struct FasterAPIApp {
 
 #[pymethods]
 impl FasterAPIApp {
+
     #[new]
     #[pyo3(signature = (
         *,
@@ -1225,6 +1226,7 @@ impl FasterAPIApp {
     // Setup and middleware stack building
     // -----------------------------------------------------------------
 
+
     fn setup(&mut self, _py: Python<'_>) -> PyResult<()> {
         // No-op: actual setup happens lazily in __call__ via _run_setup().
         Ok(())
@@ -1512,8 +1514,30 @@ def get_setup_routes(app):
             this.router
                 .bind(py)
                 .borrow_mut()
-                .dependency_overrides_provider = Some(app_ref);
+                .dependency_overrides_provider = Some(app_ref.clone_ref(py));
+            // Propagate dependency_overrides_provider to all existing APIRoute instances
+            // and rebuild their ASGI app closures with the correct provider reference.
+            let router = this.router.bind(py);
+            if let Ok(routes) = router.getattr("routes") {
+                if let Ok(route_list) = routes.cast::<PyList>() {
+                    for route in route_list.iter() {
+                        // Only update routes that have this attribute (APIRoute) and it's currently None.
+                        if route.hasattr("dependency_overrides_provider").unwrap_or(false) {
+                            if let Ok(current) = route.getattr("dependency_overrides_provider") {
+                                if current.is_none() {
+                                    // Set the provider
+                                    route.setattr("dependency_overrides_provider", app_ref.clone_ref(py))?;
+                                    // Rebuild the ASGI app with the correct provider reference.
+                                    route.getattr("rebuild_route_handler")?.call0()?;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+
+
 
         let setup_routes = module.getattr("get_setup_routes")?.call1((app,))?;
         // Append the setup routes to the router's route list.

@@ -368,6 +368,9 @@ def get_request_handler(
         actual_response_class = response_class
     # Detect SSE streaming before entering the request handler
     is_sse_stream = lenient_issubclass(actual_response_class, EventSourceResponse)
+    # Detect JSONL streaming (generator + DefaultPlaceholder response class)
+    is_generator = inspect.isasyncgenfunction(dependant.call) or inspect.isgeneratorfunction(dependant.call)
+    is_json_stream = is_generator and isinstance(response_class, DefaultPlaceholder)
 
 
     # Resolve DefaultPlaceholder for strict_content_type
@@ -582,6 +585,25 @@ def get_request_handler(
                     )
                     response.headers["Cache-Control"] = "no-cache"
                     response.headers["X-Accel-Buffering"] = "no"
+                    response.headers.raw.extend(solved_result.response.headers.raw)
+                elif is_json_stream:
+                    # JSONL: serialize each item as a JSON line
+                    # Both async and sync generators are handled by async function
+                    # since iterate_in_threadpool is async
+                    async def _json_stream():
+                        if dependant.is_async_gen_callable:
+                            async for item in raw_response:
+                                yield _serialize_data(item) + b'\n'
+                                await anyio.sleep(0)
+                        else:
+                            async for item in iterate_in_threadpool(raw_response):
+                                yield _serialize_data(item) + b'\n'
+                    stream_content = _json_stream()
+                    response = StreamingResponse(
+                        stream_content,
+                        media_type='application/jsonl',
+                        background=solved_result.background_tasks,
+                    )
                     response.headers.raw.extend(solved_result.response.headers.raw)
                 elif inspect.isasyncgen(raw_response) or inspect.isgenerator(raw_response):
                     # Raw streaming: pass generator directly to response class
@@ -828,6 +850,14 @@ class APIRoute(starlette_routing.Route):
         )
 
         # Build the ASGI app
+        self.app = request_response(self.get_route_handler())
+
+    def rebuild_route_handler(self):
+        """Rebuild the ASGI app with the current dependency_overrides_provider.
+        
+        This is called by the app's run_setup after setting dependency_overrides_provider
+        on the router, to ensure existing routes pick up the correct provider reference.
+        """
         self.app = request_response(self.get_route_handler())
 
     def get_route_handler(self):
