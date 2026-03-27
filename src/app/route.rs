@@ -825,7 +825,30 @@ class APIRoute(starlette_routing.Route):
         else:
             self.response_field = None
 
-        self.stream_item_field = None
+        if getattr(self, 'stream_item_type', None) is not None:
+            try:
+                self.stream_item_field = create_model_field(
+                    name='stream_item',
+                    type_=self.stream_item_type,
+                    mode='serialization',
+                )
+            except FastAPIError:
+                self.stream_item_field = None
+        else:
+            self.stream_item_field = None
+
+        # Streaming type detection for OpenAPI schema generation
+        try:
+            from fasterapi.sse import EventSourceResponse as _ESR
+        except ImportError:
+            _ESR = type(None)
+        try:
+            from fasterapi.responses import StreamJsonResponse as _SJR
+        except ImportError:
+            _SJR = type(None)
+        actual_rc = response_class.value if isinstance(response_class, DefaultPlaceholder) else (response_class or JSONResponse)
+        self.is_sse_stream = lenient_issubclass(actual_rc, _ESR)
+        self.is_json_stream = lenient_issubclass(actual_rc, _SJR)
 
         # Dependencies
         self.dependencies = list(dependencies or [])
