@@ -1245,7 +1245,28 @@ impl FasterAPIApp {
             "3.1.0",
             self.summary.clone(),
             Some(self.description.clone()),
-            None, // webhooks
+            {
+                if let Some(ref attrs) = self.extra_attrs {
+                    let dict = attrs.bind(py).cast::<PyDict>()?;
+                    if let Some(wh_router) = dict.get_item("_webhooks")? {
+                        let wh_routes = wh_router.getattr("routes")?;
+                        let wh_list = wh_routes.cast::<PyList>()?;
+                        if wh_list.is_empty() {
+                            None
+                        } else {
+                            let mut wh: Vec<Py<PyAny>> = Vec::with_capacity(wh_list.len());
+                            for r in wh_list.iter() {
+                                wh.push(r.unbind());
+                            }
+                            Some(wh)
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            },
             self.openapi_tags.as_ref().map(|v| v.clone_ref(py)),
             self.servers.as_ref().map(|v| v.clone_ref(py)),
             self.terms_of_service.clone(),
