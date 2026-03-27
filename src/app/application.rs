@@ -1405,11 +1405,18 @@ class _LifespanWrapper:
         let handlers_dict = self.exception_handlers.bind(py).cast::<PyDict>()?;
         let exc_mw_bound = app.bind(py);
 
-        // HTTPException handler
+        // HTTPException handler — only add default if user hasn't registered
+        // a handler for either fasterapi.exceptions.HTTPException OR
+        // starlette.exceptions.HTTPException (the base class).
         let http_exc_cls = py
             .import("fasterapi.exceptions")?
             .getattr("HTTPException")?;
-        if !handlers_dict.contains(&http_exc_cls)? {
+        let starlette_http_exc_cls = py
+            .import("starlette.exceptions")?
+            .getattr("HTTPException")?;
+        let user_has_http_handler = handlers_dict.contains(&http_exc_cls)?
+            || handlers_dict.contains(&starlette_http_exc_cls)?;
+        if !user_has_http_handler {
             let handler = py
                 .import("fasterapi.exception_handlers")?
                 .getattr("http_exception_handler")?;
@@ -1417,12 +1424,8 @@ class _LifespanWrapper:
         }
 
         // Also register for starlette.exceptions.HTTPException directly.
-        // Security modules (APIKeyQuery, etc.) raise the starlette class,
-        // not the fasterapi subclass. ExceptionMiddleware uses exact class match.
-        let starlette_http_exc_cls = py
-            .import("starlette.exceptions")?
-            .getattr("HTTPException")?;
-        if !handlers_dict.contains(&starlette_http_exc_cls)? {
+        // Security modules (APIKeyQuery, etc.) raise the starlette class.
+        if !user_has_http_handler {
             let handler = py
                 .import("fasterapi.exception_handlers")?
                 .getattr("http_exception_handler")?;
