@@ -320,6 +320,13 @@ impl FasterAPIApp {
             None => PyDict::new(py).into_any().unbind(),
         };
 
+        // Vendored: self.root_path = root_path or openapi_prefix
+        let resolved_root_path = if root_path.is_empty() {
+            openapi_prefix.clone()
+        } else {
+            root_path
+        };
+
         Ok(Self {
             router: router_wrapper,
             debug,
@@ -348,7 +355,7 @@ impl FasterAPIApp {
             on_startup: py_list_to_vec(py, on_startup.as_ref())?,
             on_shutdown: py_list_to_vec(py, on_shutdown.as_ref())?,
             lifespan,
-            root_path,
+            root_path: resolved_root_path,
             root_path_in_servers,
             redirect_slashes,
             default_response_class: default_response_class
@@ -1367,9 +1374,7 @@ class _LifespanWrapper:
             }
         }
 
-        // Wrap in ExceptionMiddleware with configured exception handlers.
-        // This catches HTTPException, RequestValidationError, etc. and
-        // converts them to proper HTTP responses.
+        // Wrap in ExceptionMiddleware as the outermost layer.
         let exc_mw_cls = py
             .import("starlette.middleware.exceptions")?
             .getattr("ExceptionMiddleware")?;
