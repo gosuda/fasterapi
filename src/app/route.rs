@@ -349,6 +349,7 @@ def get_request_handler(
     dependency_overrides_provider=None,
     embed_body_fields=False,
     strict_content_type=True,
+    stream_item_field=None,
 ):
     """Build an async callable ``app(request) -> Response``.
 
@@ -480,8 +481,9 @@ def get_request_handler(
                 # Serialize a single stream item: validate against stream_item_field
                 # if set, otherwise use jsonable_encoder.
                 def _serialize_data(data):
-                    if response_field:
-                        value, errors_ = response_field.validate(data, {}, loc=('response',))
+                    field = stream_item_field or response_field
+                    if field:
+                        value, errors_ = field.validate(data, {}, loc=('response',))
                         if errors_:
                             ctx = endpoint_ctx or {}
                             raise ResponseValidationError(
@@ -489,7 +491,7 @@ def get_request_handler(
                                 body=data,
                                 endpoint_ctx=ctx,
                             )
-                        return response_field.serialize_json(
+                        return field.serialize_json(
                             value,
                             include=response_model_include,
                             exclude=response_model_exclude,
@@ -923,6 +925,7 @@ class APIRoute(starlette_routing.Route):
             dependency_overrides_provider=self.dependency_overrides_provider,
             embed_body_fields=self._embed_body_fields,
             strict_content_type=self.strict_content_type,
+            stream_item_field=self.stream_item_field,
         )
 
     def matches(self, scope):
