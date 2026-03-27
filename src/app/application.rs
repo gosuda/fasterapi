@@ -1583,6 +1583,22 @@ class _LifespanWrapper:
                 self.openapi_schema = Some(value);
                 Ok(())
             }
+            "dependency_overrides" => {
+                // Mutate the existing dict in-place rather than replacing the Py<PyAny>.
+                // PyO3's #[pyo3(set)] with #[pyclass(subclass)] doesn't reliably
+                // replace the field, so we clear and update the existing dict.
+                let current = self.dependency_overrides.bind(py).cast::<PyDict>()?;
+                current.clear();
+                let bound = value.bind(py);
+                if !bound.is_none() {
+                    if let Ok(new_dict) = bound.cast::<PyDict>() {
+                        for (k, v) in new_dict.iter() {
+                            current.set_item(k, v)?;
+                        }
+                    }
+                }
+                Ok(())
+            }
             _ => {
                 // Store in extra_attrs dict
                 let dict = if let Some(d) = &self.extra_attrs {
