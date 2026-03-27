@@ -194,7 +194,6 @@ pub struct FasterAPIApp {
 
 #[pymethods]
 impl FasterAPIApp {
-
     #[new]
     #[pyo3(signature = (
         *,
@@ -1122,7 +1121,6 @@ impl FasterAPIApp {
         Ok(())
     }
 
-
     #[pyo3(signature = (name, **path_params))]
     fn url_path_for(
         &self,
@@ -1241,7 +1239,6 @@ impl FasterAPIApp {
     // Setup and middleware stack building
     // -----------------------------------------------------------------
 
-
     fn setup(&mut self, _py: Python<'_>) -> PyResult<()> {
         // No-op: actual setup happens lazily in __call__ via _run_setup().
         Ok(())
@@ -1310,6 +1307,20 @@ impl FasterAPIApp {
                 .import("fasterapi.exception_handlers")?
                 .getattr("http_exception_handler")?;
             exc_mw_bound.call_method1("add_exception_handler", (&http_exc_cls, &handler))?;
+        }
+
+        // Also register for starlette.exceptions.HTTPException directly.
+        // Security modules (APIKeyQuery, etc.) raise the starlette class,
+        // not the fasterapi subclass. ExceptionMiddleware uses exact class match.
+        let starlette_http_exc_cls = py
+            .import("starlette.exceptions")?
+            .getattr("HTTPException")?;
+        if !handlers_dict.contains(&starlette_http_exc_cls)? {
+            let handler = py
+                .import("fasterapi.exception_handlers")?
+                .getattr("http_exception_handler")?;
+            exc_mw_bound
+                .call_method1("add_exception_handler", (&starlette_http_exc_cls, &handler))?;
         }
 
         // RequestValidationError handler
@@ -1537,11 +1548,17 @@ def get_setup_routes(app):
                 if let Ok(route_list) = routes.cast::<PyList>() {
                     for route in route_list.iter() {
                         // Only update routes that have this attribute (APIRoute) and it's currently None.
-                        if route.hasattr("dependency_overrides_provider").unwrap_or(false) {
+                        if route
+                            .hasattr("dependency_overrides_provider")
+                            .unwrap_or(false)
+                        {
                             if let Ok(current) = route.getattr("dependency_overrides_provider") {
                                 if current.is_none() {
                                     // Set the provider
-                                    route.setattr("dependency_overrides_provider", app_ref.clone_ref(py))?;
+                                    route.setattr(
+                                        "dependency_overrides_provider",
+                                        app_ref.clone_ref(py),
+                                    )?;
                                     // Rebuild the ASGI app with the correct provider reference.
                                     route.getattr("rebuild_route_handler")?.call0()?;
                                 }
@@ -1551,8 +1568,6 @@ def get_setup_routes(app):
                 }
             }
         }
-
-
 
         let setup_routes = module.getattr("get_setup_routes")?.call1((app,))?;
         // Append the setup routes to the router's route list.
