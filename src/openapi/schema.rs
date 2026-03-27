@@ -203,6 +203,13 @@ def _get_openapi_operation_parameters(
                 field_mapping=field_mapping,
                 separate_input_output_schemas=separate_input_output_schemas,
             )
+            # Override title to use field_info.title or alias with proper casing.
+            field_alias = get_validation_alias(param) or param.name
+            if '$ref' not in param_schema:
+                param_schema['title'] = (
+                    getattr(field_info, 'title', None)
+                    or field_alias.title().replace('_', ' ')
+                )
             name = get_validation_alias(param)
             convert_underscores = getattr(
                 param.field_info,
