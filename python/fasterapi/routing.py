@@ -40,6 +40,13 @@ def __getattr__(name: str) -> Any:
         return getattr(_mod, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+# SSE keepalive interval — imported lazily from fasterapi.sse
+try:
+    from fasterapi.sse import _PING_INTERVAL
+except ImportError:
+    _PING_INTERVAL = 15.0
+
+
 
 __all__ = [
     "APIRoute",
@@ -49,4 +56,5 @@ __all__ = [
     "get_request_handler",
     "get_websocket_app",
     "serialize_response",
+    "_PING_INTERVAL",
 ]

@@ -47,18 +47,24 @@ impl ModelField {
     #[new]
     #[pyo3(signature = (*, field_info, name, mode = "validation".to_owned(), config = None))]
     pub fn new(
+        py: Python<'_>,
         field_info: Py<PyAny>,
         name: String,
         mode: String,
         config: Option<Py<PyAny>>,
-    ) -> Self {
-        Self {
+    ) -> PyResult<Self> {
+        let mut mf = Self {
             field_info,
             name,
             mode,
             config,
             type_adapter: None,
-        }
+        };
+        // Eagerly build TypeAdapter so PydanticSchemaGenerationError
+        // propagates to create_model_field (which wraps it as FastAPIError).
+        let ta = Self::_build_type_adapter_with_warnings(&mf, py)?;
+        mf.type_adapter = Some(ta);
+        Ok(mf)
     }
 
     #[getter]
@@ -254,47 +260,12 @@ impl ModelField {
         }
     }
 
-    /// Build or return the cached `TypeAdapter`.
     pub(crate) fn ensure_type_adapter(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         if let Some(ta) = &self.type_adapter {
             return Ok(ta.clone_ref(py));
         }
 
-        let warnings = py.import("warnings")?;
-        let pydantic_version = py.import("pydantic.version")?;
-        let version_str: String = pydantic_version.getattr("VERSION")?.extract()?;
-        let parts: Vec<u32> = version_str
-            .split('.')
-            .take(2)
-            .filter_map(|s| s.parse().ok())
-            .collect();
-        let minor_tuple = (
-            parts.first().copied().unwrap_or(2),
-            parts.get(1).copied().unwrap_or(0),
-        );
-
-        // Suppress Pydantic >=2.12 UnsupportedFieldAttributeWarning
-        let ctx = warnings.call_method0("catch_warnings")?;
-        ctx.call_method0("__enter__")?;
-
-        if minor_tuple >= (2, 12) {
-            if let Ok(pydantic_warnings) = py.import("pydantic.warnings") {
-                if let Ok(warning_cls) =
-                    pydantic_warnings.getattr("UnsupportedFieldAttributeWarning")
-                {
-                    let kwargs = PyDict::new(py);
-                    kwargs.set_item("category", &warning_cls)?;
-                    warnings.call_method("simplefilter", ("ignore",), Some(&kwargs))?;
-                }
-            }
-        }
-
-        let result = self.build_type_adapter(py);
-
-        let none = PyNone::get(py);
-        let _ = ctx.call_method1("__exit__", (none, none, none));
-
-        let ta = result?;
+        let ta = Self::_build_type_adapter_with_warnings(self, py)?;
         self.type_adapter = Some(ta.clone_ref(py));
         Ok(ta)
     }
@@ -344,6 +315,46 @@ impl ModelField {
         let ta = type_adapter_cls.call((annotated_type,), Some(&ta_kwargs))?;
 
         Ok(ta.unbind())
+    }
+
+    /// Build TypeAdapter with warning suppression for Pydantic >= 2.12.
+    /// Both `new` (eager) and `ensure_type_adapter` (lazy) call this.
+    fn _build_type_adapter_with_warnings(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let warnings = py.import("warnings")?;
+        let pydantic_version = py.import("pydantic.version")?;
+        let version_str: String = pydantic_version.getattr("VERSION")?.extract()?;
+        let parts: Vec<u32> = version_str
+            .split('.')
+            .take(2)
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        let minor_tuple = (
+            parts.first().copied().unwrap_or(2),
+            parts.get(1).copied().unwrap_or(0),
+        );
+
+        // Suppress Pydantic >=2.12 UnsupportedFieldAttributeWarning
+        let ctx = warnings.call_method0("catch_warnings")?;
+        ctx.call_method0("__enter__")?;
+
+        if minor_tuple >= (2, 12) {
+            if let Ok(pydantic_warnings) = py.import("pydantic.warnings") {
+                if let Ok(warning_cls) =
+                    pydantic_warnings.getattr("UnsupportedFieldAttributeWarning")
+                {
+                    let kwargs = PyDict::new(py);
+                    kwargs.set_item("category", &warning_cls)?;
+                    warnings.call_method("simplefilter", ("ignore",), Some(&kwargs))?;
+                }
+            }
+        }
+
+        let result = self.build_type_adapter(py);
+
+        let none = PyNone::get(py);
+        let _ = ctx.call_method1("__exit__", (none, none, none));
+
+        result
     }
 }
 

@@ -1101,19 +1101,24 @@ impl FasterAPIApp {
     }
 
     fn on_event(&self, py: Python<'_>, event_type: String) -> PyResult<Py<PyAny>> {
-        let _ = event_type;
-        let decorator = pyo3::types::PyCFunction::new_closure(
-            py,
-            None,
-            None,
-            |args: &Bound<'_, pyo3::types::PyTuple>,
-             _kwargs: Option<&Bound<'_, PyDict>>|
-             -> PyResult<Py<PyAny>> {
-                let func = args.get_item(0)?;
-                Ok(func.unbind())
-            },
-        )?;
-        Ok(decorator.into_any().unbind())
+        // Delegate to the router's on_event.
+        self.router
+            .bind(py)
+            .call_method1("on_event", (event_type,))
+            .map(Bound::unbind)
+    }
+
+    #[pyo3(signature = (event_type, func))]
+    fn add_event_handler(
+        &self,
+        py: Python<'_>,
+        event_type: String,
+        func: Py<PyAny>,
+    ) -> PyResult<()> {
+        self.router
+            .bind(py)
+            .call_method1("add_event_handler", (event_type, func))?;
+        Ok(())
     }
 
     #[pyo3(signature = (path, app, name=None))]
@@ -1499,6 +1504,17 @@ def get_setup_routes(app):
             c"fasterapi_setup_helper.py",
             c"fasterapi_setup_helper",
         )?;
+        // Wire dependency_overrides_provider on the router so that
+        // dependency injection can find overrides via the app reference.
+        {
+            let app_ref = app.as_any().clone().unbind();
+            let this = app.borrow_mut();
+            this.router
+                .bind(py)
+                .borrow_mut()
+                .dependency_overrides_provider = Some(app_ref);
+        }
+
         let setup_routes = module.getattr("get_setup_routes")?.call1((app,))?;
         // Append the setup routes to the router's route list.
         let this = app.borrow();

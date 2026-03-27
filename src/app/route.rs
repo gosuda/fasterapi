@@ -28,6 +28,7 @@ const ROUTE_HELPER: &str = r#"
 import email.message
 import inspect
 import json
+import anyio
 import traceback
 from contextlib import AsyncExitStack, asynccontextmanager
 
@@ -125,6 +126,24 @@ from starlette.websockets import WebSocket
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import compile_path, get_name, Match
 from starlette._exception_handler import wrap_app_handling_exceptions
+
+# --- SSE support ---
+from starlette.responses import StreamingResponse
+from starlette.concurrency import iterate_in_threadpool
+
+try:
+    from fasterapi.sse import EventSourceResponse, ServerSentEvent, format_sse_event, KEEPALIVE_COMMENT
+    try:
+        from fasterapi.routing import _PING_INTERVAL
+    except ImportError:
+        from fasterapi.sse import _PING_INTERVAL
+except ImportError:
+        EventSourceResponse = type(None)  # type: ignore[assignment,misc]
+        ServerSentEvent = type(None)
+        format_sse_event = lambda **kw: b""
+        _PING_INTERVAL = 15.0
+        KEEPALIVE_COMMENT = b": ping\n\n"
+
 from starlette import routing as starlette_routing
 
 # Import Rust-backed types for isinstance checks against return annotations.
@@ -347,6 +366,9 @@ def get_request_handler(
         actual_response_class = JSONResponse
     else:
         actual_response_class = response_class
+    # Detect SSE streaming before entering the request handler
+    is_sse_stream = lenient_issubclass(actual_response_class, EventSourceResponse)
+
 
     # Resolve DefaultPlaceholder for strict_content_type
     if isinstance(strict_content_type, DefaultPlaceholder):
@@ -452,10 +474,117 @@ def get_request_handler(
                     status_code=status_code,
                     solved_result=solved_result,
                 )
-                # If the endpoint returns an async/sync generator and
-                # the response class handles streaming (e.g. EventSourceResponse),
-                # pass it directly without serialization.
-                if inspect.isasyncgen(raw_response) or inspect.isgenerator(raw_response):
+                # Serialize a single stream item: validate against stream_item_field
+                # if set, otherwise use jsonable_encoder.
+                def _serialize_data(data):
+                    if response_field:
+                        value, errors_ = response_field.validate(data, {}, loc=('response',))
+                        if errors_:
+                            ctx = endpoint_ctx or {}
+                            raise ResponseValidationError(
+                                errors=errors_,
+                                body=data,
+                                endpoint_ctx=ctx,
+                            )
+                        return response_field.serialize_json(
+                            value,
+                            include=response_model_include,
+                            exclude=response_model_exclude,
+                            by_alias=response_model_by_alias,
+                            exclude_unset=response_model_exclude_unset,
+                            exclude_defaults=response_model_exclude_defaults,
+                            exclude_none=response_model_exclude_none,
+                        )
+                    else:
+                        data = jsonable_encoder(data)
+                        return json.dumps(data).encode('utf-8')
+
+                if is_sse_stream:
+                    # SSE: serialize items, wrap in SSE wire format, inject keepalives
+                    def _serialize_sse_item(item):
+                        if isinstance(item, ServerSentEvent):
+                            if item.raw_data is not None:
+                                data_str = item.raw_data
+                            elif item.data is not None:
+                                if hasattr(item.data, "model_dump_json"):
+                                    data_str = item.data.model_dump_json()
+                                else:
+                                    data_str = json.dumps(jsonable_encoder(item.data))
+                            else:
+                                data_str = None
+                            return format_sse_event(
+                                data_str=data_str,
+                                event=item.event,
+                                id=item.id,
+                                retry=item.retry,
+                                comment=item.comment,
+                            )
+                        else:
+                            return format_sse_event(
+                                data_str=_serialize_data(item).decode("utf-8")
+                            )
+
+                    if inspect.isasyncgen(raw_response):
+                        sse_aiter = raw_response.__aiter__()
+                    else:
+                        sse_aiter = iterate_in_threadpool(raw_response)
+
+                    @asynccontextmanager
+                    async def _sse_producer_cm():
+                        send_stream, receive_stream = anyio.create_memory_object_stream(
+                            max_buffer_size=1
+                        )
+
+                        async def _producer():
+                            async with send_stream:
+                                async for raw_item in sse_aiter:
+                                    await send_stream.send(_serialize_sse_item(raw_item))
+
+                        send_keepalive, receive_keepalive = anyio.create_memory_object_stream(
+                            max_buffer_size=1
+                        )
+
+                        async def _keepalive_inserter():
+                            async with send_keepalive, receive_stream:
+                                try:
+                                    while True:
+                                        try:
+                                            import fasterapi.routing as _rmod
+                                            with anyio.fail_after(getattr(_rmod, '_PING_INTERVAL', _PING_INTERVAL)):
+                                                data = await receive_stream.receive()
+                                            await send_keepalive.send(data)
+                                        except TimeoutError:
+                                            await send_keepalive.send(KEEPALIVE_COMMENT)
+                                except anyio.EndOfStream:
+                                    pass
+
+                        async with anyio.create_task_group() as tg:
+                            tg.start_soon(_producer)
+                            tg.start_soon(_keepalive_inserter)
+                            yield receive_keepalive
+                            tg.cancel_scope.cancel()
+
+                    sse_receive_stream = await async_exit_stack.enter_async_context(
+                        _sse_producer_cm()
+                    )
+                    async_exit_stack.push_async_callback(sse_receive_stream.aclose)
+
+                    async def _sse_with_checkpoints(stream):
+                        async for data in stream:
+                            yield data
+                            await anyio.sleep(0)
+
+                    sse_stream_content = _sse_with_checkpoints(sse_receive_stream)
+                    response = StreamingResponse(
+                        sse_stream_content,
+                        media_type="text/event-stream",
+                        background=solved_result.background_tasks,
+                    )
+                    response.headers["Cache-Control"] = "no-cache"
+                    response.headers["X-Accel-Buffering"] = "no"
+                    response.headers.raw.extend(solved_result.response.headers.raw)
+                elif inspect.isasyncgen(raw_response) or inspect.isgenerator(raw_response):
+                    # Raw streaming: pass generator directly to response class
                     response = actual_response_class(raw_response, **response_args)
                 else:
                     # Use the fast path (dump_json) when no custom response

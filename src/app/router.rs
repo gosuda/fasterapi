@@ -29,16 +29,32 @@ try:
     from fasterapi.routing import APIRoute, APIWebSocketRoute
     from fasterapi.responses import JSONResponse
     from fasterapi.utils import generate_unique_id as _default_generate_unique_id
+    from fasterapi.utils import get_value_or_default
 except ImportError:
     try:
         from fasterapi.routing import APIRoute, APIWebSocketRoute
         from fasterapi.responses import JSONResponse
         from fasterapi.utils import generate_unique_id as _default_generate_unique_id
+        from fasterapi.utils import get_value_or_default
     except ImportError:
         APIRoute = None
         APIWebSocketRoute = None
         JSONResponse = None
         _default_generate_unique_id = None
+        def get_value_or_default(first_item, *extra_items):
+            for item in (first_item,) + extra_items:
+                if not hasattr(item, 'value'):
+                    return item
+            return first_item
+
+
+def _first_real_value(*items):
+    """Return the first item that is not None and not a DefaultPlaceholder."""
+    from fasterapi.datastructures import DefaultPlaceholder
+    for item in items:
+        if item is not None and not isinstance(item, DefaultPlaceholder):
+            return item
+    return items[-1] if items else None
 
 
 def default_response_class():
@@ -49,6 +65,208 @@ def default_response_class():
 def default_generate_unique_id_function():
     """Return the default generate_unique_id callable."""
     return _default_generate_unique_id
+
+
+def merge_and_create_route(router, path, endpoint, route_class_override=None, **kwargs):
+    """
+    Merge router defaults with incoming args, then create the route.
+    Ports the merge logic from fastapi.routing.APIRouter.add_api_route.
+    """
+    route_class = route_class_override or router.route_class or APIRoute
+
+    # 1. Prefix path
+    merged_path = router.prefix + path
+
+    # 2. Merge tags (list)
+    current_tags = list(router.tags or [])
+    extra_tags = kwargs.pop('tags', None)
+    if extra_tags:
+        current_tags.extend(extra_tags)
+    kwargs['tags'] = current_tags
+
+    # 3. Merge dependencies (list)
+    current_deps = list(router.dependencies or [])
+    extra_deps = kwargs.pop('dependencies', None)
+    if extra_deps:
+        current_deps.extend(extra_deps)
+    kwargs['dependencies'] = current_deps
+
+    # 4. Merge callbacks (list)
+    current_callbacks = list(router.callbacks or [])
+    extra_callbacks = kwargs.pop('callbacks', None)
+    if extra_callbacks:
+        current_callbacks.extend(extra_callbacks)
+    kwargs['callbacks'] = current_callbacks
+
+    # 5. Merge responses (dict)
+    responses = kwargs.pop('responses', None) or {}
+    router_responses = dict(router.responses or {})
+    combined_responses = {**router_responses, **responses}
+    kwargs['responses'] = combined_responses
+
+    # 6. response_class: None means 'use default from router'
+    response_class = kwargs.pop('response_class', None)
+    if response_class is not None and not hasattr(response_class, 'value'):
+        kwargs['response_class'] = response_class
+    else:
+        kwargs['response_class'] = get_value_or_default(
+            router.default_response_class
+        )
+
+    # 7. generate_unique_id_function: None means 'use default from router'
+    gen_uid = kwargs.pop('generate_unique_id_function', None)
+    if gen_uid is not None and not hasattr(gen_uid, 'value'):
+        kwargs['generate_unique_id_function'] = gen_uid
+    else:
+        kwargs['generate_unique_id_function'] = get_value_or_default(
+            router.generate_unique_id_function
+        )
+
+    # 8. deprecated
+    deprecated = kwargs.get('deprecated', None)
+    kwargs['deprecated'] = deprecated or router.deprecated
+
+    # 9. include_in_schema (AND)
+    kwargs['include_in_schema'] = kwargs.get('include_in_schema', True) and router.include_in_schema
+
+    # 10. strict_content_type: None means 'use default from router'
+    strict = kwargs.pop('strict_content_type', None)
+    if strict is not None and not hasattr(strict, 'value'):
+        kwargs['strict_content_type'] = strict
+    elif hasattr(getattr(router, 'strict_content_type', None), '__class__'):
+        router_strict = getattr(router, 'strict_content_type', None)
+        if router_strict is not None:
+            kwargs['strict_content_type'] = router_strict
+
+    # 11. dependency_overrides_provider
+    kwargs['dependency_overrides_provider'] = router.dependency_overrides_provider
+
+    route = route_class(merged_path, endpoint=endpoint, **kwargs)
+    return route
+
+
+def include_router_impl(self_router, router, *, prefix='', tags=None, dependencies=None,
+                        default_response_class=None, responses=None, callbacks=None,
+                        deprecated=None, include_in_schema=True, generate_unique_id_function=None):
+    """
+    Port of fastapi.routing.APIRouter.include_router.
+    Reconstructs routes via self.add_api_route instead of copy.copy.
+    """
+    from starlette import routing
+    from fasterapi.exceptions import FastAPIError
+
+    if prefix:
+        assert prefix.startswith('/'), "A path prefix must start with '/'"
+        assert not prefix.endswith('/'), (
+            "A path prefix must not end with '/', as the routes will start with '/'"
+        )
+    else:
+        for r in router.routes:
+            r_path = getattr(r, 'path', None)
+            name = getattr(r, 'name', 'unknown')
+            if r_path is not None and not r_path:
+                raise FastAPIError(
+                    f"Prefix and path cannot be both empty (path operation: {name})"
+                )
+
+    if responses is None:
+        responses = {}
+
+    for route in router.routes:
+        if isinstance(route, APIRoute):
+            combined_responses = {**responses, **route.responses}
+            use_response_class = _first_real_value(
+                route.response_class,
+                router.default_response_class,
+                default_response_class,
+                self_router.default_response_class,
+            )
+            current_tags = []
+            if tags:
+                current_tags.extend(tags)
+            if route.tags:
+                current_tags.extend(route.tags)
+            current_dependencies = []
+            if dependencies:
+                current_dependencies.extend(dependencies)
+            if route.dependencies:
+                current_dependencies.extend(route.dependencies)
+            current_callbacks = []
+            if callbacks:
+                current_callbacks.extend(callbacks)
+            if route.callbacks:
+                current_callbacks.extend(route.callbacks)
+            current_generate_unique_id = _first_real_value(
+                route.generate_unique_id_function,
+                router.generate_unique_id_function,
+                generate_unique_id_function,
+                self_router.generate_unique_id_function,
+            )
+            self_router.add_api_route(
+                prefix + route.path,
+                route.endpoint,
+                response_model=route.response_model,
+                status_code=route.status_code,
+                tags=current_tags,
+                dependencies=current_dependencies,
+                summary=route.summary,
+                description=route.description,
+                response_description=route.response_description,
+                responses=combined_responses,
+                deprecated=route.deprecated or deprecated or self_router.deprecated,
+                methods=list(route.methods) if route.methods else None,
+                operation_id=route.operation_id,
+                response_model_include=route.response_model_include,
+                response_model_exclude=route.response_model_exclude,
+                response_model_by_alias=route.response_model_by_alias,
+                response_model_exclude_unset=route.response_model_exclude_unset,
+                response_model_exclude_defaults=route.response_model_exclude_defaults,
+                response_model_exclude_none=route.response_model_exclude_none,
+                include_in_schema=route.include_in_schema
+                    and self_router.include_in_schema
+                    and include_in_schema,
+                response_class=use_response_class,
+                name=route.name,
+                route_class_override=type(route),
+                callbacks=current_callbacks,
+                openapi_extra=route.openapi_extra,
+                generate_unique_id_function=current_generate_unique_id,
+                strict_content_type=_first_real_value(
+                    route.strict_content_type,
+                    router.strict_content_type,
+                    self_router.strict_content_type,
+                ),
+            )
+        elif isinstance(route, APIWebSocketRoute):
+            current_dependencies = []
+            if dependencies:
+                current_dependencies.extend(dependencies)
+            if route.dependencies:
+                current_dependencies.extend(route.dependencies)
+            self_router.add_api_websocket_route(
+                prefix + route.path,
+                route.endpoint,
+                dependencies=current_dependencies,
+                name=route.name,
+            )
+        elif isinstance(route, routing.Route):
+            methods = list(route.methods or [])
+            self_router.add_route(
+                prefix + route.path,
+                route.endpoint,
+                methods=methods,
+                include_in_schema=route.include_in_schema,
+                name=route.name,
+            )
+        elif isinstance(route, routing.WebSocketRoute):
+            self_router.add_websocket_route(
+                prefix + route.path, route.endpoint, name=route.name
+            )
+
+    for handler in router.on_startup:
+        self_router.add_event_handler('startup', handler)
+    for handler in router.on_shutdown:
+        self_router.add_event_handler('shutdown', handler)
 
 
 def create_api_route(path, endpoint, **kwargs):
@@ -74,7 +292,7 @@ def create_decorator(router_ref, path, methods, kwargs):
 
 def create_api_route_decorator(router_ref, path, kwargs):
     """
-    Return a decorator for ``api_route`` — like ``create_decorator`` but
+    Return a decorator for ``api_route`` --- like ``create_decorator`` but
     without forcing methods (they may be in kwargs already).
     """
     def decorator(func):
@@ -307,13 +525,29 @@ impl APIRouter {
                 }
             }
         }
+        // Wrap defaults in DefaultPlaceholder so _first_real_value can distinguish
+        // 'explicitly set' from 'inherited default' during include_router.
+        let ds = py.import("fasterapi.datastructures")?;
+        let resolved_drc = if let Some(drc) = default_response_class {
+            drc
+        } else {
+            ds.getattr("Default")?
+                .call1((default_response_class_value(py)?,))?
+                .unbind()
+        };
+        let resolved_uid = if let Some(f) = generate_unique_id_function {
+            f
+        } else {
+            ds.getattr("Default")?
+                .call1((default_generate_unique_id_function(py)?,))?
+                .unbind()
+        };
         Ok(Self {
             routes: route_list.into_any().unbind(),
             prefix,
-            tags: maybe_dict(py, tags),
-            dependencies: maybe_dict(py, dependencies),
-            default_response_class: default_response_class
-                .unwrap_or(default_response_class_value(py)?),
+            tags: maybe_list(py, tags),
+            dependencies: maybe_list(py, dependencies),
+            default_response_class: resolved_drc,
             responses: maybe_dict(py, responses),
             callbacks: maybe_list(py, callbacks),
             on_startup: py_list_to_vec(py, on_startup.as_ref())?,
@@ -321,8 +555,7 @@ impl APIRouter {
             lifespan,
             deprecated,
             include_in_schema,
-            generate_unique_id_function: generate_unique_id_function
-                .unwrap_or(default_generate_unique_id_function(py)?),
+            generate_unique_id_function: resolved_uid,
             strict_content_type,
             redirect_slashes,
             dependency_overrides_provider,
@@ -478,9 +711,47 @@ impl APIRouter {
         )?;
 
         let helper = load_routing_helper(py)?;
+        let self_py = pyo3::types::PyNone::get(py);
+        // Build a minimal namespace so the helper can read self.prefix etc.
+        let self_proxy = PyDict::new(py);
+        self_proxy.set_item("prefix", &self.prefix)?;
+        self_proxy.set_item("tags", self.tags.bind(py))?;
+        self_proxy.set_item("dependencies", self.dependencies.bind(py))?;
+        self_proxy.set_item("callbacks", self.callbacks.bind(py))?;
+        self_proxy.set_item("responses", self.responses.bind(py))?;
+        self_proxy.set_item(
+            "default_response_class",
+            self.default_response_class.bind(py),
+        )?;
+        self_proxy.set_item(
+            "generate_unique_id_function",
+            self.generate_unique_id_function.bind(py),
+        )?;
+        self_proxy.set_item("deprecated", self.deprecated)?;
+        self_proxy.set_item("include_in_schema", self.include_in_schema)?;
+        self_proxy.set_item("strict_content_type", self.strict_content_type)?;
+        add_optional_py(
+            &self_proxy,
+            "dependency_overrides_provider",
+            self.dependency_overrides_provider.as_ref(),
+        )?;
+        if self.dependency_overrides_provider.is_none() {
+            self_proxy.set_item("dependency_overrides_provider", self_py)?;
+        }
+        match &self.route_class {
+            Some(rc) => self_proxy.set_item("route_class", rc.bind(py))?,
+            None => self_proxy.set_item("route_class", py.None())?,
+        }
+
+        // Use SimpleNamespace so attribute access works in the helper.
+        let types_mod = py.import("types")?;
+        let ns = types_mod
+            .getattr("SimpleNamespace")?
+            .call((), Some(&self_proxy))?;
+
         let route = helper
-            .getattr("create_api_route")?
-            .call((path, endpoint.bind(py)), Some(&kwargs))?;
+            .getattr("merge_and_create_route")?
+            .call((ns, path, endpoint.bind(py)), Some(&kwargs))?;
         self.routes.bind(py).cast::<PyList>()?.append(route)?;
         Ok(())
     }
@@ -1073,16 +1344,38 @@ impl APIRouter {
         name: Option<String>,
         dependencies: Option<Py<PyAny>>,
     ) -> PyResult<()> {
-        // Create via direct import; websocket routes are simpler.
-        let fallback = "fastapi.routing";
+        // Prepend prefix and merge dependencies, matching vendored behavior.
+        let full_path = format!("{}{path}", self.prefix);
+
+        // Merge self.dependencies + incoming dependencies.
+        let merged_deps = PyList::empty(py);
+        let self_deps = self.dependencies.bind(py);
+        if let Ok(dep_list) = self_deps.try_iter() {
+            for dep in dep_list {
+                merged_deps.append(dep?)?;
+            }
+        }
+        if let Some(ref extra_deps) = dependencies {
+            if let Ok(dep_list) = extra_deps.bind(py).try_iter() {
+                for dep in dep_list {
+                    merged_deps.append(dep?)?;
+                }
+            }
+        }
+
         let routing = py
             .import("fasterapi.routing")
-            .or_else(|_| py.import(fallback))?;
+            .or_else(|_| py.import("fastapi.routing"))?;
         let kwargs = PyDict::new(py);
-        kwargs.set_item("path", &path)?;
+        kwargs.set_item("path", &full_path)?;
         kwargs.set_item("endpoint", endpoint.bind(py))?;
         add_optional(&kwargs, "name", name)?;
-        add_optional_py(&kwargs, "dependencies", dependencies.as_ref())?;
+        kwargs.set_item("dependencies", &merged_deps)?;
+        add_optional_py(
+            &kwargs,
+            "dependency_overrides_provider",
+            self.dependency_overrides_provider.as_ref(),
+        )?;
         let route = routing
             .getattr("APIWebSocketRoute")?
             .call((), Some(&kwargs))?;
@@ -1145,7 +1438,7 @@ impl APIRouter {
 
     #[pyo3(signature = (router, *, prefix=String::new(), tags=None, dependencies=None, default_response_class=None, responses=None, callbacks=None, deprecated=None, include_in_schema=true, generate_unique_id_function=None))]
     fn include_router(
-        &mut self,
+        slf: &Bound<'_, Self>,
         py: Python<'_>,
         router: &Bound<'_, APIRouter>,
         prefix: String,
@@ -1158,90 +1451,28 @@ impl APIRouter {
         include_in_schema: bool,
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<()> {
-        let _ = (default_response_class, generate_unique_id_function);
-
-        let child = router.borrow();
-        let child_routes = child.routes.bind(py).cast::<PyList>()?;
-        let our_routes = self.routes.bind(py).cast::<PyList>()?;
-
-        for route in child_routes.iter() {
-            let route_path: String = route.getattr("path")?.extract()?;
-            let full_path = format!("{prefix}{route_path}");
-            // Rather than deep-copy every attribute, we construct a shallow
-            // wrapper: copy the route object, override path-related attrs.
-            let copy = py.import("copy")?.call_method1("copy", (&route,))?;
-            copy.setattr("path", full_path)?;
-
-            // Merge tags if provided.
-            if let Some(ref extra_tags) = tags {
-                let existing = copy.getattr("tags")?;
-                let merged = PyList::empty(py);
-                if !existing.is_none() {
-                    for tag in existing.cast::<PyList>()?.iter() {
-                        merged.append(tag)?;
-                    }
-                }
-                for tag in extra_tags.bind(py).cast::<PyList>()?.iter() {
-                    merged.append(tag)?;
-                }
-                copy.setattr("tags", merged)?;
-            }
-
-            // Merge dependencies if provided.
-            if let Some(ref extra_deps) = dependencies {
-                let existing = copy.getattr("dependencies")?;
-                let merged = PyList::empty(py);
-                if !existing.is_none() {
-                    for dep in existing.cast::<PyList>()?.iter() {
-                        merged.append(dep)?;
-                    }
-                }
-                for dep in extra_deps.bind(py).cast::<PyList>()?.iter() {
-                    merged.append(dep)?;
-                }
-                copy.setattr("dependencies", merged)?;
-            }
-
-            // Override deprecated if provided.
-            if let Some(dep_flag) = deprecated {
-                copy.setattr("deprecated", dep_flag)?;
-            }
-
-            // Override include_in_schema (default is true, but caller may
-            // explicitly pass false).
-            copy.setattr("include_in_schema", include_in_schema)?;
-
-            // Merge responses if provided.
-            if let Some(ref extra_responses) = responses {
-                let existing = copy.getattr("responses")?;
-                if existing.is_none() {
-                    copy.setattr("responses", extra_responses.bind(py))?;
-                } else {
-                    let existing_dict = existing.cast::<PyDict>()?;
-                    let extra_dict = extra_responses.bind(py).cast::<PyDict>()?;
-                    for (key, value) in extra_dict.iter() {
-                        existing_dict.set_item(key, value)?;
-                    }
-                }
-            }
-
-            // Merge callbacks if provided.
-            if let Some(ref extra_callbacks) = callbacks {
-                let existing = copy.getattr("callbacks")?;
-                let merged = PyList::empty(py);
-                if !existing.is_none() {
-                    for cb in existing.cast::<PyList>()?.iter() {
-                        merged.append(cb)?;
-                    }
-                }
-                for cb in extra_callbacks.bind(py).cast::<PyList>()?.iter() {
-                    merged.append(cb)?;
-                }
-                copy.setattr("callbacks", merged)?;
-            }
-
-            our_routes.append(copy)?;
-        }
+        let helper = load_routing_helper(py)?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("prefix", &prefix)?;
+        add_optional_py(&kwargs, "tags", tags.as_ref())?;
+        add_optional_py(&kwargs, "dependencies", dependencies.as_ref())?;
+        add_optional_py(
+            &kwargs,
+            "default_response_class",
+            default_response_class.as_ref(),
+        )?;
+        add_optional_py(&kwargs, "responses", responses.as_ref())?;
+        add_optional_py(&kwargs, "callbacks", callbacks.as_ref())?;
+        add_optional(&kwargs, "deprecated", deprecated)?;
+        kwargs.set_item("include_in_schema", include_in_schema)?;
+        add_optional_py(
+            &kwargs,
+            "generate_unique_id_function",
+            generate_unique_id_function.as_ref(),
+        )?;
+        helper
+            .getattr("include_router_impl")?
+            .call((slf.as_any(), router.as_any()), Some(&kwargs))?;
         Ok(())
     }
 
@@ -1249,25 +1480,74 @@ impl APIRouter {
     // Event handlers and mounting
     // -----------------------------------------------------------------
 
-    fn on_event(&self, py: Python<'_>, event_type: String) -> PyResult<Py<PyAny>> {
-        // Return a decorator that appends to on_startup / on_shutdown.
-        // Note: self is immutable here, so we store via Python attribute
-        // mutation on the PyList underlying on_startup/on_shutdown.
-        let _ = (py, event_type);
-        // For simplicity, return a no-op decorator. Full lifespan support
-        // is handled at the application level.
+    fn on_event(slf: &Bound<'_, Self>, py: Python<'_>, event_type: String) -> PyResult<Py<PyAny>> {
+        // Validate event type.
+        match event_type.as_str() {
+            "startup" | "shutdown" => {}
+            _ => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "Invalid event type: {event_type}"
+                )));
+            }
+        }
+        // Capture a reference to the router object so the closure can call
+        // add_event_handler when the decorated function is applied.
+        let router_ref = slf.as_any().clone().unbind();
+        let event = event_type;
         let decorator = pyo3::types::PyCFunction::new_closure(
             py,
             None,
             None,
-            |args: &Bound<'_, pyo3::types::PyTuple>,
-             _kwargs: Option<&Bound<'_, PyDict>>|
-             -> PyResult<Py<PyAny>> {
+            move |args: &Bound<'_, pyo3::types::PyTuple>,
+                  _kwargs: Option<&Bound<'_, PyDict>>|
+                  -> PyResult<Py<PyAny>> {
+                let py = args.py();
                 let func = args.get_item(0)?;
+                router_ref
+                    .bind(py)
+                    .call_method1("add_event_handler", (&event, &func))?;
                 Ok(func.unbind())
             },
         )?;
         Ok(decorator.into_any().unbind())
+    }
+
+    #[pyo3(signature = (event_type, func))]
+    fn add_event_handler(
+        &mut self,
+        _py: Python<'_>,
+        event_type: String,
+        func: Py<PyAny>,
+    ) -> PyResult<()> {
+        match event_type.as_str() {
+            "startup" => self.on_startup.push(func),
+            "shutdown" => self.on_shutdown.push(func),
+            _ => {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "Invalid event type: {event_type}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    #[pyo3(signature = (path, endpoint, *, name=None))]
+    fn add_websocket_route(
+        &mut self,
+        py: Python<'_>,
+        path: String,
+        endpoint: Py<PyAny>,
+        name: Option<String>,
+    ) -> PyResult<()> {
+        // Plain starlette websocket route (no DI, no dependencies).
+        let routing = py.import("starlette.routing")?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("path", &path)?;
+        kwargs.set_item("endpoint", endpoint.bind(py))?;
+        add_optional(&kwargs, "name", name)?;
+        let route = routing.getattr("WebSocketRoute")?.call((), Some(&kwargs))?;
+        self.routes.bind(py).cast::<PyList>()?.append(route)?;
+        Ok(())
     }
 
     #[pyo3(signature = (path, app=None, name=None))]

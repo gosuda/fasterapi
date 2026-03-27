@@ -66,14 +66,14 @@ fn get_definitions(
         let model: Bound<'_, PyAny> = model?;
         let fi = field_info_cls.call((), Some(&[("annotation", &model)].into_py_dict(py)?))?;
         let name: String = model.getattr("__name__")?.extract()?;
-        let mf = ModelField::new(fi.unbind(), name, "validation".to_owned(), None);
+        let mf = ModelField::new(py, fi.unbind(), name, "validation".to_owned(), None)?;
         flat_model_fields.push((Py::new(py, mf)?, "validation"));
     }
     for model in flat_serialization_models.try_iter()? {
         let model: Bound<'_, PyAny> = model?;
         let fi = field_info_cls.call((), Some(&[("annotation", &model)].into_py_dict(py)?))?;
         let name: String = model.getattr("__name__")?.extract()?;
-        let mf = ModelField::new(fi.unbind(), name, "serialization".to_owned(), None);
+        let mf = ModelField::new(py, fi.unbind(), name, "serialization".to_owned(), None)?;
         flat_model_fields.push((Py::new(py, mf)?, "serialization"));
     }
 
@@ -482,8 +482,8 @@ fn get_model_fields(py: Python<'_>, model: &Bound<'_, PyAny>) -> PyResult<Py<PyL
             Some(model.getattr("model_config")?.unbind())
         };
 
-        let mf = ModelField::new(fi.unbind(), name, "validation".to_owned(), config);
-        result.append(Py::new(py, mf)?)?;
+        let mf = ModelField::new(py, fi.unbind(), name, "validation".to_owned(), config)?;
+        result.append(mf)?;
     }
 
     Ok(result.unbind())
