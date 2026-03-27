@@ -701,7 +701,7 @@ class APIRoute(starlette_routing.Route):
         path,
         endpoint,
         *,
-        response_model=None,
+        response_model=Default(None),
         status_code=None,
         tags=None,
         dependencies=None,
@@ -779,14 +779,20 @@ class APIRoute(starlette_routing.Route):
         self.status_code = status_code
 
         # Response model → response field
+        self.stream_item_type = None
         if _response_model_default:
             return_annotation = get_typed_return_annotation(endpoint)
             if (lenient_issubclass(return_annotation, Response)
                     or lenient_issubclass(return_annotation, _RUST_RESPONSE_TYPES)):
-                self.response_model = None
+                response_model = None
             else:
-                self.response_model = return_annotation
-            response_model = self.response_model
+                stream_item = get_stream_item_type(return_annotation)
+                if stream_item is not None:
+                    self.stream_item_type = stream_item
+                    response_model = None
+                else:
+                    response_model = return_annotation
+            self.response_model = response_model
 
         if response_model:
             assert is_body_allowed_for_status_code(status_code), (

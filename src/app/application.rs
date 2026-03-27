@@ -1122,6 +1122,21 @@ impl FasterAPIApp {
         Ok(())
     }
 
+
+    #[pyo3(signature = (name, **path_params))]
+    fn url_path_for(
+        &self,
+        py: Python<'_>,
+        name: String,
+        path_params: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Py<PyAny>> {
+        let router = self.router.bind(py);
+        match path_params {
+            Some(params) => router.call_method("url_path_for", (name,), Some(params)),
+            None => router.call_method1("url_path_for", (name,)),
+        }
+        .map(Bound::unbind)
+    }
     #[pyo3(signature = (path, app, name=None))]
     fn mount(
         &mut self,

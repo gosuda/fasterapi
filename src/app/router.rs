@@ -418,7 +418,12 @@ fn build_api_route_kwargs<'py>(
     strict_content_type: Option<bool>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let kwargs = PyDict::new(py);
-    add_optional_py(&kwargs, "response_model", response_model)?;
+    // Always include response_model (even when None) so APIRoute.__init__
+    // can distinguish 'not provided' (Default(None)) from 'explicitly None'.
+    match response_model {
+        Some(rm) => kwargs.set_item("response_model", rm.bind(py))?,
+        None => kwargs.set_item("response_model", py.None())?,
+    }
     add_optional(&kwargs, "status_code", status_code)?;
     add_optional_py(&kwargs, "tags", tags)?;
     add_optional_py(&kwargs, "dependencies", dependencies)?;
