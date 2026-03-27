@@ -1680,12 +1680,15 @@ def get_setup_routes(app):
         }
 
         let setup_routes = module.getattr("get_setup_routes")?.call1((app,))?;
-        // Append the setup routes to the router's route list.
+        // Insert setup routes at the beginning so they have priority over
+        // user routes (e.g., /openapi.json before /{param} catch-all routes).
         let this = app.borrow();
         let binding = this.routes(py)?;
         let route_list = binding.bind(py).cast::<PyList>()?;
-        for route in setup_routes.try_iter()? {
-            route_list.append(route?)?;
+        let setup_list: Vec<Bound<'_, pyo3::PyAny>> =
+            setup_routes.try_iter()?.collect::<PyResult<Vec<_>>>()?;
+        for (i, route) in setup_list.into_iter().enumerate() {
+            route_list.insert(i, route)?;
         }
         Ok(())
     }
