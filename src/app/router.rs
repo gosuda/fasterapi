@@ -1486,6 +1486,16 @@ impl APIRouter {
     // -----------------------------------------------------------------
 
     fn on_event(slf: &Bound<'_, Self>, py: Python<'_>, event_type: String) -> PyResult<Py<PyAny>> {
+        // Emit deprecation warning matching vendored FastAPI behavior.
+        let warnings = py.import("warnings")?;
+        warnings.call_method1(
+            "warn",
+            (
+                "on_event is deprecated, use lifespan event handlers instead.",
+                py.import("builtins")?.getattr("DeprecationWarning")?,
+                2_i32, // stacklevel
+            ),
+        )?;
         // Validate event type.
         match event_type.as_str() {
             "startup" | "shutdown" => {}
