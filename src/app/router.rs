@@ -267,6 +267,13 @@ def include_router_impl(self_router, router, *, prefix='', tags=None, dependenci
         self_router.add_event_handler('startup', handler)
     for handler in router.on_shutdown:
         self_router.add_event_handler('shutdown', handler)
+    # Merge lifespan context managers from child router.
+    child_lifespan = getattr(router, 'lifespan', None)
+    if child_lifespan is not None:
+        self_router.append_child_lifespan(child_lifespan)
+    # Also merge any child lifespans from nested include_router calls.
+    for nested_ls in getattr(router, 'child_lifespans', []):
+        self_router.append_child_lifespan(nested_ls)
 
 
 def create_api_route(path, endpoint, **kwargs):
@@ -485,6 +492,9 @@ pub struct APIRouter {
     #[pyo3(get)]
     pub lifespan: Option<Py<PyAny>>,
     #[pyo3(get)]
+    /// Child lifespans merged from include_router.
+    pub child_lifespans: Vec<Py<PyAny>>,
+    #[pyo3(get)]
     pub deprecated: Option<bool>,
     #[pyo3(get)]
     pub include_in_schema: bool,
@@ -558,6 +568,7 @@ impl APIRouter {
             on_startup: py_list_to_vec(py, on_startup.as_ref())?,
             on_shutdown: py_list_to_vec(py, on_shutdown.as_ref())?,
             lifespan,
+            child_lifespans: Vec::new(),
             deprecated,
             include_in_schema,
             generate_unique_id_function: resolved_uid,
@@ -1544,6 +1555,10 @@ impl APIRouter {
             }
         }
         Ok(())
+    }
+
+    fn append_child_lifespan(&mut self, lifespan: Py<PyAny>) {
+        self.child_lifespans.push(lifespan);
     }
 
     #[pyo3(signature = (path, endpoint, *, name=None))]

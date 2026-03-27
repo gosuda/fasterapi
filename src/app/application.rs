@@ -1297,11 +1297,12 @@ import inspect
 from contextlib import contextmanager, asynccontextmanager
 
 class _LifespanWrapper:
-    def __init__(self, app, on_startup, on_shutdown, lifespan):
+    def __init__(self, app, on_startup, on_shutdown, lifespan, child_lifespans=None):
         self.app = app
         self.on_startup = list(on_startup or [])
         self.on_shutdown = list(on_shutdown or [])
         self.lifespan_handler = lifespan
+        self.child_lifespans = list(child_lifespans or [])
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'lifespan':
@@ -1311,18 +1312,22 @@ class _LifespanWrapper:
         app = scope.get('app')
         try:
             event = await receive()
+            # Run main app lifespan
+            ctxs = []
+            all_lifespans = list(self.child_lifespans)
             if self.lifespan_handler is not None:
-                lifespan_fn = self.lifespan_handler
-                # Wrap generator functions in context managers
-                if inspect.isasyncgenfunction(lifespan_fn):
-                    lifespan_fn = asynccontextmanager(lifespan_fn)
-                elif inspect.isgeneratorfunction(lifespan_fn):
-                    lifespan_fn = contextmanager(lifespan_fn)
-                ctx = lifespan_fn(app)
+                all_lifespans.append(self.lifespan_handler)
+            for ls_fn in all_lifespans:
+                if inspect.isasyncgenfunction(ls_fn):
+                    ls_fn = asynccontextmanager(ls_fn)
+                elif inspect.isgeneratorfunction(ls_fn):
+                    ls_fn = contextmanager(ls_fn)
+                ctx = ls_fn(app)
                 if hasattr(ctx, '__aenter__'):
                     state = await ctx.__aenter__()
                 else:
                     state = ctx.__enter__()
+                ctxs.append(ctx)
                 if state is not None:
                     if 'state' not in scope:
                         scope['state'] = {}
@@ -1345,7 +1350,7 @@ class _LifespanWrapper:
                     await handler()
                 else:
                     handler()
-            if self.lifespan_handler is not None and started:
+            for ctx in reversed(ctxs):
                 try:
                     if hasattr(ctx, '__aexit__'):
                         await ctx.__aexit__(None, None, None)
@@ -1373,9 +1378,20 @@ class _LifespanWrapper:
             Some(ls) => ls.bind(py).clone().into_any(),
             None => py.None().into_bound(py),
         };
+        // Collect child lifespans merged from include_router.
+        let child_lifespans = PyList::new(
+            py,
+            router_borrow.child_lifespans.iter().map(|ls| ls.bind(py)),
+        )?;
         drop(router_borrow);
         let mut app: Py<PyAny> = wrapper_cls
-            .call1((&router_ref, &on_startup, &on_shutdown, &lifespan_obj))?
+            .call1((
+                &router_ref,
+                &on_startup,
+                &on_shutdown,
+                &lifespan_obj,
+                &child_lifespans,
+            ))?
             .unbind();
 
         // Apply middleware in reverse order (outermost last → first in stack).
