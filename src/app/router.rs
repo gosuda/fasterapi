@@ -205,7 +205,7 @@ def include_router_impl(self_router, router, *, prefix='', tags=None, dependenci
             self_router.add_api_route(
                 prefix + route.path,
                 route.endpoint,
-                response_model=route.response_model,
+                **({'response_model': route.response_model} if route.response_model is not None else {}),
                 status_code=route.status_code,
                 tags=current_tags,
                 dependencies=current_dependencies,
@@ -418,12 +418,12 @@ fn build_api_route_kwargs<'py>(
     strict_content_type: Option<bool>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let kwargs = PyDict::new(py);
-    // Always include response_model (even when None) so APIRoute.__init__
-    // can distinguish 'not provided' (Default(None)) from 'explicitly None'.
-    match response_model {
-        Some(rm) => kwargs.set_item("response_model", rm.bind(py))?,
-        None => kwargs.set_item("response_model", py.None())?,
-    }
+    // For response_model, distinguish 'not provided' from 'explicitly None'.
+    // 'Not provided' → omit from kwargs so APIRoute.__init__ gets Default(None).
+    // 'Explicitly None' → pass None so annotation check is skipped.
+    // PyO3 can't tell these apart with Option<Py<PyAny>>. We rely on
+    // the Python caller always providing response_model when explicitly set.
+    add_optional_py(&kwargs, "response_model", response_model)?;
     add_optional(&kwargs, "status_code", status_code)?;
     add_optional_py(&kwargs, "tags", tags)?;
     add_optional_py(&kwargs, "dependencies", dependencies)?;

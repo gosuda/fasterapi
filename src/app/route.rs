@@ -693,6 +693,8 @@ def get_websocket_app(
 
 # ── APIRoute ──────────────────────────────────────────────────────────
 
+_RESPONSE_MODEL_UNSET = object()  # Sentinel: 'response_model not provided by caller'
+
 class APIRoute(starlette_routing.Route):
     """Pre-computes the dependency graph and builds the ASGI request handler."""
 
@@ -701,7 +703,7 @@ class APIRoute(starlette_routing.Route):
         path,
         endpoint,
         *,
-        response_model=Default(None),
+        response_model=_RESPONSE_MODEL_UNSET,
         status_code=None,
         tags=None,
         dependencies=None,
@@ -728,7 +730,7 @@ class APIRoute(starlette_routing.Route):
         strict_content_type=True,
     ):
         # Resolve Default wrappers
-        _response_model_default = isinstance(response_model, DefaultPlaceholder)
+        _response_model_default = response_model is _RESPONSE_MODEL_UNSET or isinstance(response_model, DefaultPlaceholder)
         if _response_model_default:
             response_model = None
 
@@ -795,15 +797,31 @@ class APIRoute(starlette_routing.Route):
             self.response_model = response_model
 
         if response_model:
-            assert is_body_allowed_for_status_code(status_code), (
-                f"Status code {status_code} must not have a response body"
-            )
-            response_name = "Response_" + self.unique_id
-            self.response_field = create_model_field(
-                name=response_name,
-                type_=response_model,
-                mode="serialization",
-            )
+            if not is_body_allowed_for_status_code(status_code):
+                if _response_model_default:
+                    response_model = None
+                    self.response_model = None
+                else:
+                    raise AssertionError(
+                        f"Status code {status_code} must not have a response body"
+                    )
+            if response_model:
+                response_name = "Response_" + self.unique_id
+                try:
+                    self.response_field = create_model_field(
+                        name=response_name,
+                        type_=response_model,
+                        mode="serialization",
+                    )
+                except FastAPIError:
+                    # Type annotation is not a valid Pydantic field type
+                    # (e.g. Union[Response, dict, None]). Skip response model.
+                    if _response_model_default:
+                        self.response_field = None
+                    else:
+                        raise
+            else:
+                self.response_field = None
         else:
             self.response_field = None
 
