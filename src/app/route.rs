@@ -875,7 +875,15 @@ class APIRoute(starlette_routing.Route):
             _SJR = type(None)
         actual_rc = response_class.value if isinstance(response_class, DefaultPlaceholder) else (response_class or JSONResponse)
         self.is_sse_stream = lenient_issubclass(actual_rc, _ESR)
-        self.is_json_stream = lenient_issubclass(actual_rc, _SJR)
+        _is_gen = inspect.isasyncgenfunction(endpoint) or inspect.isgeneratorfunction(endpoint)
+        self.is_json_stream = (
+            lenient_issubclass(actual_rc, _SJR)
+            or (getattr(self, 'stream_item_type', None) is not None
+                and not self.is_sse_stream
+                and isinstance(response_class, DefaultPlaceholder))
+            or (_is_gen and not self.is_sse_stream
+                and isinstance(response_class, DefaultPlaceholder))
+        )
 
         # Dependencies
         self.dependencies = list(dependencies or [])
