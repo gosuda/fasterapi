@@ -55,9 +55,22 @@ def __getattr__(name: str) -> Any:
             _core = _load_core()
         _app = _core.app
         _mod = sys.modules[__name__]
-        _mod.FastAPI = _app.FastAPI
-        _mod.FasterAPI = _app.FastAPI
-        _mod.APIRouter = _app.APIRouter
+
+        # Wrap Rust classes with Python mixin for response_model sentinel.
+        from fasterapi._wrappers import _ResponseModelMixin
+
+        _RustFastAPI = _app.FastAPI
+        _RustAPIRouter = _app.APIRouter
+
+        class FastAPI(_ResponseModelMixin, _RustFastAPI):  # type: ignore[misc]
+            pass
+
+        class APIRouter(_ResponseModelMixin, _RustAPIRouter):  # type: ignore[misc]
+            pass
+
+        _mod.FastAPI = FastAPI
+        _mod.FasterAPI = FastAPI
+        _mod.APIRouter = APIRouter
         return getattr(_mod, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 

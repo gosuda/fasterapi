@@ -1612,7 +1612,7 @@ impl APIRouter {
         py: Python<'_>,
         name: String,
         path_params: Option<&Bound<'_, PyDict>>,
-    ) -> PyResult<String> {
+    ) -> PyResult<Py<PyAny>> {
         // Iterate routes looking for one with the matching name.
         let routes = self.routes.bind(py).cast::<PyList>()?;
         for route in routes.iter() {
@@ -1625,7 +1625,7 @@ impl APIRouter {
                         Some(params) => method.call((&name,), Some(params))?,
                         None => method.call1((&name,))?,
                     };
-                    return result.extract();
+                    return Ok(result.unbind());
                 }
             }
         }

@@ -30,6 +30,7 @@ import inspect
 import json
 import anyio
 import traceback
+import typing
 from contextlib import AsyncExitStack, asynccontextmanager
 
 # ── Imports: prefer _core, fall back to vendored fastapi ─────────────
@@ -731,10 +732,15 @@ class APIRoute(starlette_routing.Route):
         generate_unique_id_function=None,
         strict_content_type=True,
     ):
-        # Resolve Default wrappers
-        _response_model_default = response_model is _RESPONSE_MODEL_UNSET or isinstance(response_model, DefaultPlaceholder)
-        if _response_model_default:
+        # Resolve Default wrappers and sentinels.
+        # _ResponseModelNone sentinel = user explicitly passed response_model=None.
+        if type(response_model).__name__ == '_ResponseModelNone':
             response_model = None
+            _response_model_default = False
+        else:
+            _response_model_default = response_model is _RESPONSE_MODEL_UNSET or isinstance(response_model, DefaultPlaceholder)
+            if _response_model_default:
+                response_model = None
 
         self.path = path
         self.endpoint = endpoint
@@ -817,32 +823,44 @@ class APIRoute(starlette_routing.Route):
                     )
             if response_model:
                 response_name = "Response_" + self.unique_id
-                try:
-                    self.response_field = create_model_field(
-                        name=response_name,
-                        type_=response_model,
-                        mode="serialization",
-                    )
-                except FastAPIError:
-                    # Type annotation is not a valid Pydantic field type
-                    # (e.g. Union[Response, dict, None]). Skip response model.
-                    if _response_model_default:
-                        self.response_field = None
-                    else:
-                        raise
+                self.response_field = create_model_field(
+                    name=response_name,
+                    type_=response_model,
+                    mode='serialization',
+                )
             else:
                 self.response_field = None
         else:
             self.response_field = None
 
         if getattr(self, 'stream_item_type', None) is not None:
+            import types as _types
             try:
-                self.stream_item_field = create_model_field(
-                    name='stream_item',
-                    type_=self.stream_item_type,
-                    mode='serialization',
-                )
-            except FastAPIError:
+                from fasterapi.sse import ServerSentEvent as _SSE_CLS
+            except ImportError:
+                _SSE_CLS = type(None)
+            sit = self.stream_item_type
+            # Strip ServerSentEvent from stream_item_type — it's the SSE
+            # envelope, not user data to validate or include in OpenAPI.
+            if lenient_issubclass(sit, _SSE_CLS):
+                sit = None
+            else:
+                origin = getattr(sit, '__origin__', None)
+                if (origin is typing.Union) or isinstance(sit, _types.UnionType):
+                    args = [a for a in typing.get_args(sit)
+                            if not lenient_issubclass(a, _SSE_CLS)]
+                    if len(args) == 1:
+                        sit = args[0]
+                    elif len(args) == 0:
+                        sit = None
+            self.stream_item_type = sit
+            if sit is not None:
+                try:
+                    self.stream_item_field = create_model_field(
+                        name='stream_item', type_=sit, mode='serialization')
+                except FastAPIError:
+                    self.stream_item_field = None
+            else:
                 self.stream_item_field = None
         else:
             self.stream_item_field = None

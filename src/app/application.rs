@@ -1597,6 +1597,8 @@ class _LifespanWrapper:
                         }
                     }
                 }
+                // Force middleware rebuild so routes pick up the new overrides.
+                self.built_middleware = None;
                 Ok(())
             }
             _ => {

@@ -31,7 +31,14 @@ def __getattr__(name: str) -> Any:
         _mod = sys.modules[__name__]
         _app = _core.app
         _route = _app.route
-        _mod.APIRouter = _app.APIRouter
+        from fasterapi._wrappers import _ResponseModelMixin
+
+        _RustRouter = _app.APIRouter
+
+        class APIRouter(_ResponseModelMixin, _RustRouter):  # type: ignore[misc]
+            pass
+
+        _mod.APIRouter = APIRouter
         _mod.APIRoute = _route.APIRoute
         _mod.APIWebSocketRoute = _route.APIWebSocketRoute
         _mod.get_request_handler = _route.get_request_handler
@@ -40,12 +47,12 @@ def __getattr__(name: str) -> Any:
         return getattr(_mod, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+
 # SSE keepalive interval — imported lazily from fasterapi.sse
 try:
     from fasterapi.sse import _PING_INTERVAL
 except ImportError:
     _PING_INTERVAL = 15.0
-
 
 
 __all__ = [
