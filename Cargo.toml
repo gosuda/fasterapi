@@ -54,7 +54,7 @@ tokio-tungstenite = "0.29"
 tracing = "0.1.44"
 tracing-subscriber = "0.3"
 
-ctor = "0.6.3"
+ctor = "0.8.0"
 futures-util = "0.3"
 rustix = { version = "1", features = ["process", "runtime", "thread"] }
 signal-hook = "0.4"
