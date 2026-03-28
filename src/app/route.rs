@@ -383,11 +383,10 @@ def get_request_handler(
 
     async def app(request):
         response = None
-        # Middleware exit stack for file cleanup
-        file_stack = request.scope.get("fastapi_middleware_astack")
-        if not isinstance(file_stack, AsyncExitStack):
-            # Create a local one if not provided (e.g. testing without middleware)
-            file_stack = AsyncExitStack()
+        # Use the inner exit stack for file cleanup (managed by request_response wrapper).
+        async_exit_stack = request.scope.get('fastapi_inner_astack')
+        if not isinstance(async_exit_stack, AsyncExitStack):
+            async_exit_stack = AsyncExitStack()
 
         endpoint_ctx = (
             _extract_endpoint_context(dependant.call)
@@ -405,7 +404,7 @@ def get_request_handler(
             if body_field:
                 if is_body_form:
                     body = await request.form()
-                    file_stack.push_async_callback(body.close)
+                    async_exit_stack.push_async_callback(body.close)
                 else:
                     body_bytes = await request.body()
                     if body_bytes:
