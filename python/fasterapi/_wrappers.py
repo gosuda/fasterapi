@@ -89,6 +89,11 @@ class _ResponseModelMixin:
     def add_api_route(self: Any, path: str, endpoint: Any, *, response_model: Any = _UNSET, **kwargs: Any) -> Any:
         if response_model is not _UNSET:
             kwargs["response_model"] = _RESPONSE_MODEL_NONE if response_model is None else response_model
+        # For FastAPI (has .router), delegate to router which has full param set.
+        router = getattr(self, "router", None)
+        if router is not None and router is not self:
+            return router.add_api_route(path, endpoint, **kwargs)
+        # For APIRouter, delegate to Rust base class.
         for cls in type(self).__mro__:
             if cls is _ResponseModelMixin or cls is type(self):
                 continue
