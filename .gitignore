@@ -1,4 +1,7 @@
 fastapi
+!fastapi/
+fastapi/*
+!fastapi/__main__.py
 starlette
 uvicorn
 gunicorn
