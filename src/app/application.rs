@@ -1219,17 +1219,25 @@ impl FasterAPIApp {
     // OpenAPI
     // -----------------------------------------------------------------
 
-    fn openapi(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+    fn openapi(slf: &Bound<'_, Self>, py: Python<'_>) -> PyResult<Py<PyAny>> {
         // If user overrode `app.openapi = custom_func`, call that instead.
-        if let Some(ovr) = &self.openapi_override {
-            return ovr.bind(py).call0().map(pyo3::Bound::unbind);
-        }
-        if let Some(schema) = self.openapi_schema.as_ref() {
-            return Ok(schema.clone_ref(py));
+        // Clone the override ref and drop the borrow BEFORE calling it,
+        // so the user's function can access app attributes without borrow conflict.
+        {
+            let this = slf.borrow();
+            if let Some(ovr) = &this.openapi_override {
+                let ovr_fn = ovr.clone_ref(py);
+                drop(this);
+                return ovr_fn.bind(py).call0().map(pyo3::Bound::unbind);
+            }
+            if let Some(schema) = this.openapi_schema.as_ref() {
+                return Ok(schema.clone_ref(py));
+            }
         }
 
-        // Collect routes from the router.
-        let router_ref = self.router.bind(py);
+        // Generate schema from scratch.
+        let this = slf.borrow();
+        let router_ref = this.router.bind(py);
         let routes_py = router_ref.getattr("routes")?;
         let route_list = routes_py.cast::<PyList>()?;
         let mut routes: Vec<Py<PyAny>> = Vec::with_capacity(route_list.len());
@@ -1239,14 +1247,14 @@ impl FasterAPIApp {
 
         let schema = get_openapi(
             py,
-            self.title.clone(),
-            self.version.clone(),
+            this.title.clone(),
+            this.version.clone(),
             routes,
             "3.1.0",
-            self.summary.clone(),
-            Some(self.description.clone()),
+            this.summary.clone(),
+            Some(this.description.clone()),
             {
-                if let Some(ref attrs) = self.extra_attrs {
+                if let Some(ref attrs) = this.extra_attrs {
                     let dict = attrs.bind(py).cast::<PyDict>()?;
                     if let Some(wh_router) = dict.get_item("_webhooks")? {
                         let wh_routes = wh_router.getattr("routes")?;
@@ -1267,15 +1275,16 @@ impl FasterAPIApp {
                     None
                 }
             },
-            self.openapi_tags.as_ref().map(|v| v.clone_ref(py)),
-            self.servers.as_ref().map(|v| v.clone_ref(py)),
-            self.terms_of_service.clone(),
-            self.contact.as_ref().map(|v| v.clone_ref(py)),
-            self.license_info.as_ref().map(|v| v.clone_ref(py)),
-            self.separate_input_output_schemas,
-            self.openapi_external_docs.as_ref().map(|v| v.clone_ref(py)),
+            this.openapi_tags.as_ref().map(|v| v.clone_ref(py)),
+            this.servers.as_ref().map(|v| v.clone_ref(py)),
+            this.terms_of_service.clone(),
+            this.contact.as_ref().map(|v| v.clone_ref(py)),
+            this.license_info.as_ref().map(|v| v.clone_ref(py)),
+            this.separate_input_output_schemas,
+            this.openapi_external_docs.as_ref().map(|v| v.clone_ref(py)),
         )?;
-        self.openapi_schema = Some(schema.clone_ref(py));
+        drop(this);
+        slf.borrow_mut().openapi_schema = Some(schema.clone_ref(py));
         Ok(schema)
     }
 
@@ -1459,20 +1468,15 @@ class _LifespanWrapper:
         let starlette_http_exc_cls = py
             .import("starlette.exceptions")?
             .getattr("HTTPException")?;
-        let user_has_http_handler = handlers_dict.contains(&http_exc_cls)?;
+        let user_has_http_handler = handlers_dict.contains(&http_exc_cls)?
+            || handlers_dict.contains(&starlette_http_exc_cls)?;
         if !user_has_http_handler {
             let handler = py
                 .import("fasterapi.exception_handlers")?
                 .getattr("http_exception_handler")?;
             exc_mw_bound.call_method1("add_exception_handler", (&http_exc_cls, &handler))?;
-        }
-
-        // Also register for starlette.exceptions.HTTPException directly.
-        // Security modules (APIKeyQuery, etc.) raise the starlette class.
-        if !user_has_http_handler {
-            let handler = py
-                .import("fasterapi.exception_handlers")?
-                .getattr("http_exception_handler")?;
+            // Also register for starlette.exceptions.HTTPException directly.
+            // Security modules (APIKeyQuery, etc.) raise the starlette class.
             exc_mw_bound
                 .call_method1("add_exception_handler", (&starlette_http_exc_cls, &handler))?;
         }
