@@ -297,7 +297,7 @@ impl FasterAPIApp {
                 generate_unique_id_function
                     .as_ref()
                     .map(|value| value.clone_ref(py)),
-                strict_content_type,
+                Some(strict_content_type),
                 redirect_slashes,
                 None,
             )?,

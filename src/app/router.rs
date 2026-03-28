@@ -67,6 +67,22 @@ def default_generate_unique_id_function():
     return _default_generate_unique_id
 
 
+def _first_non_default_strict(*items):
+    """Return the first strict_content_type that was explicitly set.
+    
+    Skips DefaultPlaceholder values (meaning 'inherited, not explicit').
+    Raw True/False are considered explicit.
+    """
+    from fasterapi.datastructures import DefaultPlaceholder
+    for item in items:
+        if isinstance(item, DefaultPlaceholder):
+            continue
+        if item is not None:
+            return item
+    # All defaults — return None so caller omits it (route gets own default).
+    return None
+
+
 def merge_and_create_route(router, path, endpoint, route_class_override=None, **kwargs):
     """
     Merge router defaults with incoming args, then create the route.
@@ -153,6 +169,7 @@ def include_router_impl(self_router, router, *, prefix='', tags=None, dependenci
     Reconstructs routes via self.add_api_route instead of copy.copy.
     """
     from starlette import routing
+    from fasterapi.datastructures import Default
     from fasterapi.exceptions import FastAPIError
 
     if prefix:
@@ -231,10 +248,10 @@ def include_router_impl(self_router, router, *, prefix='', tags=None, dependenci
                 callbacks=current_callbacks,
                 openapi_extra=route.openapi_extra,
                 generate_unique_id_function=current_generate_unique_id,
-                strict_content_type=_first_real_value(
+                strict_content_type=_first_non_default_strict(
                     route.strict_content_type,
-                    router.strict_content_type,
-                    self_router.strict_content_type,
+                    router.strict_content_type if getattr(router, 'strict_content_type_is_set', False) else Default(router.strict_content_type),
+                    self_router.strict_content_type if getattr(self_router, 'strict_content_type_is_set', False) else Default(getattr(self_router, 'strict_content_type', True)),
                 ),
             )
         elif isinstance(route, APIWebSocketRoute):
@@ -468,6 +485,7 @@ fn build_api_route_kwargs<'py>(
 // APIRouter
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::struct_excessive_bools)]
 #[pyclass(subclass)]
 pub struct APIRouter {
     /// Native route storage: each element is a `fastapi.routing.APIRoute`.
@@ -503,6 +521,8 @@ pub struct APIRouter {
     #[pyo3(get)]
     pub strict_content_type: bool,
     #[pyo3(get)]
+    pub strict_content_type_is_set: bool,
+    #[pyo3(get)]
     pub redirect_slashes: bool,
     #[pyo3(get)]
     pub dependency_overrides_provider: Option<Py<PyAny>>,
@@ -526,7 +546,7 @@ impl APIRouter {
         deprecated: Option<bool>,
         include_in_schema: bool,
         generate_unique_id_function: Option<Py<PyAny>>,
-        strict_content_type: bool,
+        strict_content_type: Option<bool>,
         redirect_slashes: bool,
         dependency_overrides_provider: Option<Py<PyAny>>,
     ) -> PyResult<Self> {
@@ -572,7 +592,8 @@ impl APIRouter {
             deprecated,
             include_in_schema,
             generate_unique_id_function: resolved_uid,
-            strict_content_type,
+            strict_content_type_is_set: strict_content_type.is_some(),
+            strict_content_type: strict_content_type.unwrap_or(true),
             redirect_slashes,
             dependency_overrides_provider,
             route_class: None,
@@ -609,7 +630,7 @@ impl APIRouter {
         deprecated=None,
         include_in_schema=true,
         generate_unique_id_function=None,
-        strict_content_type=true,
+        strict_content_type=None,
     ))]
     fn new(
         py: Python<'_>,
@@ -630,7 +651,7 @@ impl APIRouter {
         deprecated: Option<bool>,
         include_in_schema: bool,
         generate_unique_id_function: Option<Py<PyAny>>,
-        strict_content_type: bool,
+        strict_content_type: Option<bool>,
     ) -> PyResult<Self> {
         // `default` is accepted for API compatibility but not stored.
         let _ = default;
@@ -745,7 +766,19 @@ impl APIRouter {
         )?;
         self_proxy.set_item("deprecated", self.deprecated)?;
         self_proxy.set_item("include_in_schema", self.include_in_schema)?;
-        self_proxy.set_item("strict_content_type", self.strict_content_type)?;
+        // Use strict_content_type_is_set to distinguish explicit from default.
+        // Wrap default in DefaultPlaceholder so _first_non_default_strict skips it.
+        if self.strict_content_type_is_set {
+            // Explicitly set by user — pass raw bool.
+            self_proxy.set_item("strict_content_type", self.strict_content_type)?;
+        } else {
+            // Default value — wrap in DefaultPlaceholder for inheritance.
+            let ds = py.import("fasterapi.datastructures")?;
+            self_proxy.set_item(
+                "strict_content_type",
+                ds.getattr("Default")?.call1((self.strict_content_type,))?,
+            )?;
+        }
         add_optional_py(
             &self_proxy,
             "dependency_overrides_provider",
