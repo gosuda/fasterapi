@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+#[cfg(all(test, feature = "testing"))]
 use std::ffi::CString;
 
 use pyo3::exceptions::PyTypeError;
@@ -7,166 +8,6 @@ use pyo3::types::{IntoPyDict, PyDict, PyList, PyModule, PyTuple};
 
 use crate::di::models::Dependant;
 use crate::params::param::ParamTypes;
-
-const SOLVER_HELPER: &str = r#"
-import inspect
-from typing import Annotated, get_args, get_origin
-
-from pydantic import TypeAdapter
-
-
-SCALAR_TYPES = (str, int, float, bool, bytes)
-SEQUENCE_ORIGINS = (list, tuple, set, frozenset)
-
-
-def _is_sequence_annotation(annotation):
-    origin = get_origin(annotation)
-    return origin in SEQUENCE_ORIGINS
-
-
-def _lookup_value(container, alias, annotation):
-    if container is None:
-        return None
-    getter = getattr(container, "getlist", None)
-    if getter is not None and _is_sequence_annotation(annotation):
-        values = getter(alias)
-        return values if values else None
-    getter = getattr(container, "get", None)
-    if getter is not None:
-        return getter(alias)
-    if isinstance(container, dict):
-        return container.get(alias)
-    return None
-
-
-async def _resolve_body(request, body):
-    if body is not None:
-        return body
-    if hasattr(request, "json"):
-        candidate = request.json()
-        if inspect.isawaitable(candidate):
-            return await candidate
-        return candidate
-    if hasattr(request, "body"):
-        candidate = request.body()
-        if inspect.isawaitable(candidate):
-            return await candidate
-        return candidate
-    return None
-
-
-def _validate_field(field, raw_value):
-    if raw_value is None:
-        if field["required"]:
-            raise ValueError(f"Missing required parameter '{field['name']}'")
-        return field["default"]
-
-    annotation = field["annotation"]
-    if annotation is inspect._empty:
-        return raw_value
-    return TypeAdapter(annotation).validate_python(raw_value)
-
-
-def _cache_key(dependant):
-    scopes = tuple(dependant.security_scopes or ())
-    if dependant.call is None:
-        return (None, dependant.name, scopes)
-    return (id(dependant.call), dependant.name, scopes)
-
-
-async def _call_dependency(dependant, values, cleanup_stack=None):
-    from contextlib import asynccontextmanager, contextmanager
-    result = dependant.call(**values) if dependant.call is not None else None
-    if inspect.isgenerator(result):
-        # Wrap sync generator: yield first value, schedule cleanup via stack.
-        # contextmanager expects exactly one yield, which matches FastAPI's
-        # convention of yielding exactly once from a dependency generator.
-        cm = contextmanager(dependant.call)(**values)
-        if cleanup_stack is not None:
-            @asynccontextmanager
-            async def _wrap_sync_cm(cm):
-                try:
-                    yield cm.__enter__()
-                except Exception:
-                    if not cm.__exit__(*__import__('sys').exc_info()):
-                        raise
-                else:
-                    cm.__exit__(None, None, None)
-            return await cleanup_stack.enter_async_context(_wrap_sync_cm(cm))
-        else:
-            return cm.__enter__()
-    if inspect.isasyncgen(result):
-        cm = asynccontextmanager(dependant.call)(**values)
-        if cleanup_stack is not None:
-            return await cleanup_stack.enter_async_context(cm)
-        else:
-            return await cm.__aenter__()
-    if inspect.isawaitable(result):
-        return await result
-    return result
-
-
-async def solve_dependencies_impl(request, dependant, body=None, dependency_cache=None):
-    from contextlib import AsyncExitStack
-    if dependency_cache is None:
-        dependency_cache = {}
-
-    cleanup_stack = AsyncExitStack()
-    async with cleanup_stack:
-        values = {}
-        resolved_body = body
-        if dependant.body_params:
-            resolved_body = await _resolve_body(request, body)
-
-        for sub_dependant in dependant.dependencies:
-            sub_values = await solve_dependencies_impl(
-                request,
-                sub_dependant,
-                body=resolved_body,
-                dependency_cache=dependency_cache,
-            )
-            cache_key = _cache_key(sub_dependant)
-            if sub_dependant.use_cache and cache_key in dependency_cache:
-                solved = dependency_cache[cache_key]
-            else:
-                solved = await _call_dependency(sub_dependant, sub_values, cleanup_stack)
-                if sub_dependant.use_cache:
-                    dependency_cache[cache_key] = solved
-            if sub_dependant.name is not None:
-                values[sub_dependant.name] = solved
-
-        for field in dependant.path_params:
-            raw = _lookup_value(request.path_params, field["alias"], field["annotation"])
-            values[field["name"]] = _validate_field(field, raw)
-        for field in dependant.query_params:
-            raw = _lookup_value(request.query_params, field["alias"], field["annotation"])
-            values[field["name"]] = _validate_field(field, raw)
-        for field in dependant.header_params:
-            raw = _lookup_value(request.headers, field["alias"], field["annotation"])
-            values[field["name"]] = _validate_field(field, raw)
-        for field in dependant.cookie_params:
-            raw = _lookup_value(request.cookies, field["alias"], field["annotation"])
-            values[field["name"]] = _validate_field(field, raw)
-        for field in dependant.body_params:
-            if isinstance(resolved_body, dict):
-                raw = resolved_body.get(field["alias"])
-            else:
-                raw = resolved_body
-            values[field["name"]] = _validate_field(field, raw)
-
-        return values
-"#;
-
-fn py_none(py: Python<'_>) -> Py<PyAny> {
-    py.None()
-}
-
-fn load_solver_helper(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
-    let code = CString::new(SOLVER_HELPER).expect("solver helper must not contain NUL bytes");
-    let filename = CString::new("fasterapi_di_solver.py").expect("static filename must be valid");
-    let name = CString::new("fasterapi_di_solver").expect("static module name must be valid");
-    PyModule::from_code(py, code.as_c_str(), filename.as_c_str(), name.as_c_str())
-}
 
 pub(crate) fn path_param_names(path: &str) -> HashSet<String> {
     let mut names = HashSet::new();
@@ -658,37 +499,6 @@ fn get_param_sub_dependant(
     internal_get_param_sub_dependant(py, param_name, depends, path, security_scopes)
 }
 
-#[pyfunction]
-#[pyo3(signature = (request, dependant, body=None, dependency_cache=None))]
-fn solve_dependencies(
-    py: Python<'_>,
-    request: Py<PyAny>,
-    dependant: Py<Dependant>,
-    body: Option<Py<PyAny>>,
-    dependency_cache: Option<Py<PyAny>>,
-) -> PyResult<Bound<'_, PyAny>> {
-    let helper = load_solver_helper(py)?;
-    let solve = helper.getattr("solve_dependencies_impl")?.unbind();
-    let body = body.unwrap_or_else(|| py_none(py));
-    let dependency_cache = dependency_cache.unwrap_or_else(|| PyDict::new(py).into_any().unbind());
-
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
-        let awaitable = Python::attach(|py| -> PyResult<Py<PyAny>> {
-            let result = solve.bind(py).call1((
-                request.bind(py),
-                dependant.bind(py),
-                body.bind(py),
-                dependency_cache.bind(py),
-            ))?;
-            Ok(result.unbind())
-        })?;
-        let future = Python::attach(|py| {
-            pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone())
-        })?;
-        future.await
-    })
-}
-
 // ---------------------------------------------------------------------------
 // get_flat_dependant — recursively flatten a Dependant's dependency tree
 // ---------------------------------------------------------------------------
@@ -999,7 +809,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(get_typed_signature, m)?)?;
     m.add_function(wrap_pyfunction!(get_dependant, m)?)?;
     m.add_function(wrap_pyfunction!(get_param_sub_dependant, m)?)?;
-    m.add_function(wrap_pyfunction!(solve_dependencies, m)?)?;
     m.add_function(wrap_pyfunction!(get_flat_dependant, m)?)?;
     m.add_function(wrap_pyfunction!(get_flat_params, m)?)?;
     m.add_function(wrap_pyfunction!(_should_embed_body_fields, m)?)?;
@@ -1599,80 +1408,6 @@ mod tests {
             assert_eq!(dependant.query_params.len(), 1);
             assert_eq!(dependant.dependencies.len(), 1);
             assert_eq!(dependant.name, None);
-        });
-    }
-
-    #[test]
-    #[ignore = "requires the Python params facade wiring"]
-    fn solve_dependencies_resolves_request_values() {
-        Python::initialize();
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        runtime.block_on(async {
-            let awaitable = Python::attach(|py| -> PyResult<Py<PyAny>> {
-                let params_module = PyModule::new(py, "params").unwrap();
-                crate::params::register(&params_module)?;
-                let request_module = PyModule::new(py, "request_module").unwrap();
-                crate::asgi::request::register(&request_module)?;
-
-                let globals = PyDict::new(py);
-                globals.set_item("Depends", params_module.getattr("Depends")?)?;
-                let code = module_from_code(
-                    py,
-                    "solve_dependencies_test",
-                    "def dep(page: int):\n    return page + 1\n\ndef endpoint(item_id: int, dep_value=Depends(dep)):\n    return dep_value\n\nasync def receive():\n    return {'type': 'http.request', 'body': b'', 'more_body': False}\n",
-                )?;
-                for (key, value) in code.dict().iter() {
-                    globals.set_item(key, value)?;
-                }
-
-                let endpoint = globals
-                    .get_item("endpoint")?
-                    .ok_or_else(|| PyValueError::new_err("missing endpoint"))?
-                    .unbind();
-                let dependant = get_dependant(
-                    py,
-                    "/items/{item_id}".to_owned(),
-                    endpoint,
-                    None,
-                    None,
-                    true,
-                )?;
-                let dependant = Py::new(py, dependant)?;
-
-                let scope = PyDict::new(py);
-                scope.set_item("type", "http")?;
-                scope.set_item("path", "/items/7")?;
-                scope.set_item("query_string", b"page=2".as_slice())?;
-                scope.set_item("headers", Vec::<(Vec<u8>, Vec<u8>)>::new())?;
-                let path_params = PyDict::new(py);
-                path_params.set_item("item_id", "7")?;
-                scope.set_item("path_params", path_params)?;
-
-                let request = request_module.getattr("Request")?.call1((
-                    scope,
-                    globals
-                        .get_item("receive")?
-                        .ok_or_else(|| PyValueError::new_err("missing receive"))?,
-                    py.None(),
-                ))?;
-
-                Ok(solve_dependencies(py, request.unbind(), dependant, None, None)?.unbind())
-            })
-            .unwrap();
-
-            let future = Python::attach(|py| {
-                pyo3_async_runtimes::tokio::into_future(awaitable.bind(py).clone())
-            })
-            .unwrap();
-            let resolved = future.await.unwrap();
-
-            Python::attach(|py| {
-                let values = resolved.bind(py).cast::<PyDict>().unwrap();
-                let item_id = values.get_item("item_id").unwrap().unwrap().extract::<i32>().unwrap();
-                let dep_value = values.get_item("dep_value").unwrap().unwrap().extract::<i32>().unwrap();
-                assert_eq!(item_id, 7);
-                assert_eq!(dep_value, 3);
-            });
         });
     }
 }
