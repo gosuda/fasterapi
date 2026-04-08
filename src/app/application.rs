@@ -509,7 +509,7 @@ impl FasterAPIApp {
     fn include_router(
         &mut self,
         py: Python<'_>,
-        router: &Bound<'_, APIRouter>,
+        router: &Bound<'_, PyAny>,
         prefix: String,
         tags: Option<Py<PyAny>>,
         dependencies: Option<Py<PyAny>>,

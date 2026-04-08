@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable, Mapping
 from enum import Enum
 from typing import Annotated, Any, Literal
 
 from fasterapi._compat import with_info_plain_validator_function
-import logging
 
 logger = logging.getLogger("fasterapi")
 from warnings import deprecated as typing_deprecated

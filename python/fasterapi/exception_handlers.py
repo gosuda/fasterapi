@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fasterapi.encoders import jsonable_encoder
-from fasterapi.utils import is_body_allowed_for_status_code
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.status import WS_1008_POLICY_VIOLATION
+
+from fasterapi.encoders import jsonable_encoder
+from fasterapi.utils import is_body_allowed_for_status_code
 
 
 async def http_exception_handler(request: Request, exc: HTTPException) -> Response:

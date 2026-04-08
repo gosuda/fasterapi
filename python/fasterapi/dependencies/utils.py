@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import logging
 import sys
 from collections.abc import (
     AsyncGenerator,
@@ -58,7 +59,6 @@ from fasterapi.concurrency import (
 )
 from fasterapi.dependencies.models import Dependant
 from fasterapi.exceptions import DependencyScopeError
-import logging
 
 logger = logging.getLogger("fasterapi")
 from pydantic import BaseModel, Json

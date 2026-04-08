@@ -1164,7 +1164,7 @@ impl APIRouter {
     fn include_router(
         slf: &Bound<'_, Self>,
         py: Python<'_>,
-        router: &Bound<'_, APIRouter>,
+        router: &Bound<'_, PyAny>,
         prefix: String,
         tags: Option<Py<PyAny>>,
         dependencies: Option<Py<PyAny>>,
@@ -1176,7 +1176,7 @@ impl APIRouter {
         generate_unique_id_function: Option<Py<PyAny>>,
     ) -> PyResult<()> {
         // Prevent including a router into itself.
-        if slf.as_any().is(router.as_any()) {
+        if slf.as_any().is(router) {
             return Err(pyo3::exceptions::PyAssertionError::new_err(
                 "Cannot include the same APIRouter instance into itself. \
                  Did you mean to include a different router?",
@@ -1203,7 +1203,7 @@ impl APIRouter {
         )?;
         helper
             .getattr("include_router_impl")?
-            .call((slf.as_any(), router.as_any()), Some(&kwargs))?;
+            .call((slf.as_any(), router), Some(&kwargs))?;
         Ok(())
     }
 

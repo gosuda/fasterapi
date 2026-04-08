@@ -56,6 +56,7 @@ except ImportError:
 
 
 __all__ = [
+    "_PING_INTERVAL",
     "APIRoute",
     "APIRouter",
     "APIWebSocketRoute",
@@ -63,5 +64,4 @@ __all__ = [
     "get_request_handler",
     "get_websocket_app",
     "serialize_response",
-    "_PING_INTERVAL",
 ]
