@@ -46,7 +46,7 @@ def test_openapi_schema():
                                 "content": {
                                     "application/json": {
                                         "schema": {
-                                            "title": "Response Items-Get Items",
+                                            "title": "Response Items-get Items",
                                             "type": "array",
                                             "items": {"$ref": "#/components/schemas/Item"},
                                         }

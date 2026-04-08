@@ -4,29 +4,29 @@ from __future__ import annotations
 import email.message
 import inspect
 import json
-import anyio
-import traceback
 import typing
 from contextlib import AsyncExitStack, asynccontextmanager
+
+import anyio
 
 # ── Imports: prefer _core, fall back to vendored fastapi ─────────────
 
 # --- DI ---
 try:
     from fasterapi._core.di import (
+        _should_embed_body_fields,
+        get_body_field,
         get_dependant,
         get_flat_dependant,
-        get_body_field,
         get_typed_return_annotation,
-        _should_embed_body_fields,
     )
 except ImportError:
     from fasterapi.dependencies.utils import (
+        _should_embed_body_fields,
+        get_body_field,
         get_dependant,
         get_flat_dependant,
-        get_body_field,
         get_typed_return_annotation,
-        _should_embed_body_fields,
     )
 
 # solve_dependencies and get_parameterless_sub_dependant: the vendored
@@ -36,16 +36,16 @@ except ImportError:
 # until the full interface is ported.
 try:
     from fasterapi.dependencies.utils import (
-        solve_dependencies,
         get_parameterless_sub_dependant,
         get_stream_item_type,
+        solve_dependencies,
     )
 except ImportError:
     try:
         from fasterapi.dependencies.utils import (
-            solve_dependencies,
             get_parameterless_sub_dependant,
             get_stream_item_type,
+            solve_dependencies,
         )
     except ImportError:
         solve_dependencies = None
@@ -56,20 +56,20 @@ except ImportError:
 try:
     from fasterapi._compat import ModelField, Undefined, lenient_issubclass
 except ImportError:
-    from fasterapi._compat import ModelField, Undefined, lenient_issubclass
+    from fasterapi._compat import Undefined, lenient_issubclass
 
 # --- Utils ---
 try:
     from fasterapi.utils import (
-        is_body_allowed_for_status_code,
         create_model_field,
         generate_unique_id,
+        is_body_allowed_for_status_code,
     )
 except ImportError:
     from fasterapi.utils import (
-        is_body_allowed_for_status_code,
         create_model_field,
         generate_unique_id,
+        is_body_allowed_for_status_code,
     )
 
 # --- Encoders ---
@@ -81,45 +81,44 @@ except ImportError:
 # --- Exceptions ---
 try:
     from fasterapi._core import (
+        FastAPIError,
+        HTTPException,
         RequestValidationError,
         ResponseValidationError,
         WebSocketRequestValidationError,
-        FastAPIError,
-        HTTPException,
     )
 except ImportError:
     from fasterapi.exceptions import (
+        FastAPIError,
+        HTTPException,
         RequestValidationError,
         ResponseValidationError,
         WebSocketRequestValidationError,
-        FastAPIError,
-        HTTPException,
     )
 
 # --- Types from starlette / fastapi ---
-from starlette.requests import Request
-from starlette.responses import Response, JSONResponse
-from starlette.websockets import WebSocket
-from starlette.concurrency import run_in_threadpool
-from starlette.routing import compile_path, get_name, Match
 from starlette._exception_handler import wrap_app_handling_exceptions
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
+from starlette.requests import Request
 
 # --- SSE support ---
-from starlette.responses import StreamingResponse
-from starlette.concurrency import iterate_in_threadpool
+from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.routing import Match, compile_path, get_name
+from starlette.websockets import WebSocket
 
 try:
-    from fasterapi.sse import EventSourceResponse, ServerSentEvent, format_sse_event, KEEPALIVE_COMMENT
+    from fasterapi.sse import KEEPALIVE_COMMENT, EventSourceResponse, ServerSentEvent, format_sse_event
+
     try:
         from fasterapi.routing import _PING_INTERVAL
     except ImportError:
         from fasterapi.sse import _PING_INTERVAL
 except ImportError:
-        EventSourceResponse = type(None)  # type: ignore[assignment,misc]
-        ServerSentEvent = type(None)
-        format_sse_event = lambda **kw: b""
-        _PING_INTERVAL = 15.0
-        KEEPALIVE_COMMENT = b": ping\n\n"
+    EventSourceResponse = type(None)  # type: ignore[assignment,misc]
+    ServerSentEvent = type(None)
+    format_sse_event = lambda **kw: b""
+    _PING_INTERVAL = 15.0
+    KEEPALIVE_COMMENT = b": ping\n\n"
 
 from starlette import routing as starlette_routing
 
@@ -127,10 +126,11 @@ from starlette import routing as starlette_routing
 # These are NOT starlette subclasses, so we must check them separately.
 try:
     import fasterapi._core as _rust_core
+
     _RUST_RESPONSE_TYPES = (
-        getattr(_rust_core.asgi, 'Response', type(None)),
-        getattr(_rust_core.asgi, 'Request', type(None)),
-        getattr(_rust_core.asgi, 'WebSocket', type(None)),
+        getattr(_rust_core.asgi, "Response", type(None)),
+        getattr(_rust_core.asgi, "Request", type(None)),
+        getattr(_rust_core.asgi, "WebSocket", type(None)),
     )
 except Exception:
     _RUST_RESPONSE_TYPES = ()
@@ -159,6 +159,7 @@ except ImportError:
 
 _endpoint_context_cache = {}
 
+
 def _extract_endpoint_context(func):
     func_id = id(func)
     if func_id in _endpoint_context_cache:
@@ -182,6 +183,7 @@ def _extract_endpoint_context(func):
 
 # ── Response helpers ──────────────────────────────────────────────────
 
+
 async def serialize_response(
     *,
     field=None,
@@ -200,9 +202,7 @@ async def serialize_response(
         if is_coroutine:
             value, errors = field.validate(response_content, {}, loc=("response",))
         else:
-            value, errors = await run_in_threadpool(
-                field.validate, response_content, {}, loc=("response",)
-            )
+            value, errors = await run_in_threadpool(field.validate, response_content, {}, loc=("response",))
         if errors:
             ctx = endpoint_ctx or {}
             raise ResponseValidationError(
@@ -234,9 +234,7 @@ async def run_endpoint_function(*, dependant, values, is_coroutine):
 
 def _build_response_args(*, status_code, solved_result):
     response_args = {"background": solved_result.background_tasks}
-    current_status_code = (
-        status_code if status_code else solved_result.response.status_code
-    )
+    current_status_code = status_code if status_code else solved_result.response.status_code
     if current_status_code is not None:
         response_args["status_code"] = current_status_code
     if solved_result.response.status_code:
@@ -248,6 +246,7 @@ def _build_response_args(*, status_code, solved_result):
 #
 # These are modified copies of starlette's wrappers that add the
 # FastAPI-specific exit stacks to the ASGI scope.
+
 
 def _is_async_callable(func):
     while isinstance(func, __import__("functools").partial):
@@ -261,11 +260,7 @@ def _is_async_callable(func):
 def request_response(func):
     import functools
 
-    f = (
-        func
-        if _is_async_callable(func)
-        else functools.partial(run_in_threadpool, func)
-    )
+    f = func if _is_async_callable(func) else functools.partial(run_in_threadpool, func)
 
     async def app(scope, receive, send):
         request = Request(scope, receive, send)
@@ -311,6 +306,7 @@ def websocket_session(func):
 
 # ── get_request_handler ───────────────────────────────────────────────
 
+
 def get_request_handler(
     dependant,
     body_field=None,
@@ -350,7 +346,6 @@ def get_request_handler(
     is_generator = inspect.isasyncgenfunction(dependant.call) or inspect.isgeneratorfunction(dependant.call)
     is_json_stream = is_generator and isinstance(response_class, DefaultPlaceholder)
 
-
     # Resolve DefaultPlaceholder for strict_content_type
     if isinstance(strict_content_type, DefaultPlaceholder):
         actual_strict_content_type = strict_content_type.value
@@ -360,15 +355,11 @@ def get_request_handler(
     async def app(request):
         response = None
         # Use the inner exit stack for file cleanup (managed by request_response wrapper).
-        async_exit_stack = request.scope.get('fastapi_inner_astack')
+        async_exit_stack = request.scope.get("fastapi_inner_astack")
         if not isinstance(async_exit_stack, AsyncExitStack):
             async_exit_stack = AsyncExitStack()
 
-        endpoint_ctx = (
-            _extract_endpoint_context(dependant.call)
-            if dependant.call
-            else {}
-        )
+        endpoint_ctx = _extract_endpoint_context(dependant.call) if dependant.call else {}
 
         if dependant.path:
             mount_path = request.scope.get("root_path", "").rstrip("/")
@@ -454,12 +445,13 @@ def get_request_handler(
                     status_code=status_code,
                     solved_result=solved_result,
                 )
+
                 # Serialize a single stream item: validate against stream_item_field
                 # if set, otherwise use jsonable_encoder.
                 def _serialize_data(data):
                     field = stream_item_field or response_field
                     if field:
-                        value, errors_ = field.validate(data, {}, loc=('response',))
+                        value, errors_ = field.validate(data, {}, loc=("response",))
                         if errors_:
                             ctx = endpoint_ctx or {}
                             raise ResponseValidationError(
@@ -478,7 +470,7 @@ def get_request_handler(
                         )
                     else:
                         data = jsonable_encoder(data)
-                        return json.dumps(data).encode('utf-8')
+                        return json.dumps(data).encode("utf-8")
 
                 if is_sse_stream:
                     # SSE: serialize items, wrap in SSE wire format, inject keepalives
@@ -501,9 +493,7 @@ def get_request_handler(
                                 comment=item.comment,
                             )
                         else:
-                            return format_sse_event(
-                                data_str=_serialize_data(item).decode("utf-8")
-                            )
+                            return format_sse_event(data_str=_serialize_data(item).decode("utf-8"))
 
                     if inspect.isasyncgen(raw_response):
                         sse_aiter = raw_response.__aiter__()
@@ -512,18 +502,14 @@ def get_request_handler(
 
                     @asynccontextmanager
                     async def _sse_producer_cm():
-                        send_stream, receive_stream = anyio.create_memory_object_stream(
-                            max_buffer_size=1
-                        )
+                        send_stream, receive_stream = anyio.create_memory_object_stream(max_buffer_size=1)
 
                         async def _producer():
                             async with send_stream:
                                 async for raw_item in sse_aiter:
                                     await send_stream.send(_serialize_sse_item(raw_item))
 
-                        send_keepalive, receive_keepalive = anyio.create_memory_object_stream(
-                            max_buffer_size=1
-                        )
+                        send_keepalive, receive_keepalive = anyio.create_memory_object_stream(max_buffer_size=1)
 
                         async def _keepalive_inserter():
                             async with send_keepalive, receive_stream:
@@ -531,7 +517,8 @@ def get_request_handler(
                                     while True:
                                         try:
                                             import fasterapi.routing as _rmod
-                                            with anyio.fail_after(getattr(_rmod, '_PING_INTERVAL', _PING_INTERVAL)):
+
+                                            with anyio.fail_after(getattr(_rmod, "_PING_INTERVAL", _PING_INTERVAL)):
                                                 data = await receive_stream.receive()
                                             await send_keepalive.send(data)
                                         except TimeoutError:
@@ -545,9 +532,7 @@ def get_request_handler(
                             yield receive_keepalive
                             tg.cancel_scope.cancel()
 
-                    sse_receive_stream = await async_exit_stack.enter_async_context(
-                        _sse_producer_cm()
-                    )
+                    sse_receive_stream = await async_exit_stack.enter_async_context(_sse_producer_cm())
                     async_exit_stack.push_async_callback(sse_receive_stream.aclose)
 
                     async def _sse_with_checkpoints(stream):
@@ -571,15 +556,16 @@ def get_request_handler(
                     async def _json_stream():
                         if dependant.is_async_gen_callable:
                             async for item in raw_response:
-                                yield _serialize_data(item) + b'\n'
+                                yield _serialize_data(item) + b"\n"
                                 await anyio.sleep(0)
                         else:
                             async for item in iterate_in_threadpool(raw_response):
-                                yield _serialize_data(item) + b'\n'
+                                yield _serialize_data(item) + b"\n"
+
                     stream_content = _json_stream()
                     response = StreamingResponse(
                         stream_content,
-                        media_type='application/jsonl',
+                        media_type="application/jsonl",
                         background=solved_result.background_tasks,
                     )
                     response.headers.raw.extend(solved_result.response.headers.raw)
@@ -590,9 +576,7 @@ def get_request_handler(
                     # Use the fast path (dump_json) when no custom response
                     # class was set and a response field with a TypeAdapter
                     # exists.
-                    use_dump_json = response_field is not None and isinstance(
-                        response_class, DefaultPlaceholder
-                    )
+                    use_dump_json = response_field is not None and isinstance(response_class, DefaultPlaceholder)
                     content = await serialize_response(
                         field=response_field,
                         response_content=raw_response,
@@ -609,20 +593,16 @@ def get_request_handler(
                     if use_dump_json:
                         response = Response(
                             content=content,
-                            media_type='application/json',
+                            media_type="application/json",
                             **response_args,
                         )
                     else:
                         response = actual_response_class(content, **response_args)
                 if not is_body_allowed_for_status_code(response.status_code):
                     response.body = b""
-                response.headers.raw.extend(
-                    solved_result.response.headers.raw
-                )
+                response.headers.raw.extend(solved_result.response.headers.raw)
         if errors:
-            validation_error = RequestValidationError(
-                errors, body=body, endpoint_ctx=endpoint_ctx
-            )
+            validation_error = RequestValidationError(errors, body=body, endpoint_ctx=endpoint_ctx)
             raise validation_error
 
         assert response is not None
@@ -633,18 +613,16 @@ def get_request_handler(
 
 # ── get_websocket_app ─────────────────────────────────────────────────
 
+
 def get_websocket_app(
     dependant,
     dependency_overrides_provider=None,
     embed_body_fields=False,
 ):
     """Build an async callable ``app(websocket) -> None``."""
+
     async def app(websocket):
-        endpoint_ctx = (
-            _extract_endpoint_context(dependant.call)
-            if dependant.call
-            else {}
-        )
+        endpoint_ctx = _extract_endpoint_context(dependant.call) if dependant.call else {}
         if dependant.path:
             mount_path = websocket.scope.get("root_path", "").rstrip("/")
             endpoint_ctx["path"] = f"WS {mount_path}{dependant.path}"
@@ -672,6 +650,7 @@ def get_websocket_app(
 # ── APIRoute ──────────────────────────────────────────────────────────
 
 _RESPONSE_MODEL_UNSET = object()  # Sentinel: 'response_model not provided by caller'
+
 
 class APIRoute(starlette_routing.Route):
     """Pre-computes the dependency graph and builds the ASGI request handler."""
@@ -709,11 +688,13 @@ class APIRoute(starlette_routing.Route):
     ):
         # Resolve Default wrappers and sentinels.
         # _ResponseModelNone sentinel = user explicitly passed response_model=None.
-        if type(response_model).__name__ == '_ResponseModelNone':
+        if type(response_model).__name__ == "_ResponseModelNone":
             response_model = None
             _response_model_default = False
         else:
-            _response_model_default = response_model is _RESPONSE_MODEL_UNSET or isinstance(response_model, DefaultPlaceholder)
+            _response_model_default = response_model is _RESPONSE_MODEL_UNSET or isinstance(
+                response_model, DefaultPlaceholder
+            )
             if _response_model_default:
                 response_model = None
 
@@ -736,9 +717,7 @@ class APIRoute(starlette_routing.Route):
         self.callbacks = callbacks
         self.openapi_extra = openapi_extra
         self.generate_unique_id_function = (
-            generate_unique_id_function
-            if generate_unique_id_function is not None
-            else Default(generate_unique_id)
+            generate_unique_id_function if generate_unique_id_function is not None else Default(generate_unique_id)
         )
         self.strict_content_type = strict_content_type if strict_content_type is not None else Default(True)
         self.tags = tags or []
@@ -759,6 +738,7 @@ class APIRoute(starlette_routing.Route):
 
         # Normalize status code
         from enum import IntEnum as _IntEnum
+
         if isinstance(status_code, _IntEnum):
             status_code = int(status_code)
         self.status_code = status_code
@@ -770,13 +750,16 @@ class APIRoute(starlette_routing.Route):
             # Check for Pydantic v1 models in return annotation
             try:
                 from pydantic.v1 import BaseModel as V1BaseModel
+
                 if lenient_issubclass(return_annotation, V1BaseModel):
                     from fasterapi.exceptions import PydanticV1NotSupportedError
+
                     raise PydanticV1NotSupportedError()
             except ImportError:
                 pass
-            if (lenient_issubclass(return_annotation, Response)
-                    or lenient_issubclass(return_annotation, _RUST_RESPONSE_TYPES)):
+            if lenient_issubclass(return_annotation, Response) or lenient_issubclass(
+                return_annotation, _RUST_RESPONSE_TYPES
+            ):
                 response_model = None
             else:
                 stream_item = get_stream_item_type(return_annotation)
@@ -793,23 +776,22 @@ class APIRoute(starlette_routing.Route):
                     response_model = None
                     self.response_model = None
                 else:
-                    raise AssertionError(
-                        f"Status code {status_code} must not have a response body"
-                    )
+                    raise AssertionError(f"Status code {status_code} must not have a response body")
             if response_model:
                 response_name = "Response_" + self.unique_id
                 self.response_field = create_model_field(
                     name=response_name,
                     type_=response_model,
-                    mode='serialization',
+                    mode="serialization",
                 )
             else:
                 self.response_field = None
         else:
             self.response_field = None
 
-        if getattr(self, 'stream_item_type', None) is not None:
+        if getattr(self, "stream_item_type", None) is not None:
             import types as _types
+
             try:
                 from fasterapi.sse import ServerSentEvent as _SSE_CLS
             except ImportError:
@@ -820,10 +802,9 @@ class APIRoute(starlette_routing.Route):
             if lenient_issubclass(sit, _SSE_CLS):
                 sit = None
             else:
-                origin = getattr(sit, '__origin__', None)
+                origin = getattr(sit, "__origin__", None)
                 if (origin is typing.Union) or isinstance(sit, _types.UnionType):
-                    args = [a for a in typing.get_args(sit)
-                            if not lenient_issubclass(a, _SSE_CLS)]
+                    args = [a for a in typing.get_args(sit) if not lenient_issubclass(a, _SSE_CLS)]
                     if len(args) == 1:
                         sit = args[0]
                     elif len(args) == 0:
@@ -831,8 +812,7 @@ class APIRoute(starlette_routing.Route):
             self.stream_item_type = sit
             if sit is not None:
                 try:
-                    self.stream_item_field = create_model_field(
-                        name='stream_item', type_=sit, mode='serialization')
+                    self.stream_item_field = create_model_field(name="stream_item", type_=sit, mode="serialization")
                 except FastAPIError:
                     self.stream_item_field = None
             else:
@@ -849,23 +829,24 @@ class APIRoute(starlette_routing.Route):
             from fasterapi.responses import StreamJsonResponse as _SJR
         except ImportError:
             _SJR = type(None)
-        actual_rc = response_class.value if isinstance(response_class, DefaultPlaceholder) else (response_class or JSONResponse)
+        actual_rc = (
+            response_class.value if isinstance(response_class, DefaultPlaceholder) else (response_class or JSONResponse)
+        )
         self.is_sse_stream = lenient_issubclass(actual_rc, _ESR)
         _is_gen = inspect.isasyncgenfunction(endpoint) or inspect.isgeneratorfunction(endpoint)
         self.is_json_stream = (
             lenient_issubclass(actual_rc, _SJR)
-            or (getattr(self, 'stream_item_type', None) is not None
+            or (
+                getattr(self, "stream_item_type", None) is not None
                 and not self.is_sse_stream
-                and isinstance(response_class, DefaultPlaceholder))
-            or (_is_gen and not self.is_sse_stream
-                and isinstance(response_class, DefaultPlaceholder))
+                and isinstance(response_class, DefaultPlaceholder)
+            )
+            or (_is_gen and not self.is_sse_stream and isinstance(response_class, DefaultPlaceholder))
         )
 
         # Dependencies
         self.dependencies = list(dependencies or [])
-        self.description = description or inspect.cleandoc(
-            self.endpoint.__doc__ or ""
-        )
+        self.description = description or inspect.cleandoc(self.endpoint.__doc__ or "")
         self.description = self.description.split("\f")[0].strip()
 
         # Additional response fields
@@ -878,29 +859,21 @@ class APIRoute(starlette_routing.Route):
                     f"Status code {additional_status_code} must not have a response body"
                 )
                 rf_name = f"Response_{additional_status_code}_{self.unique_id}"
-                rf = create_model_field(
-                    name=rf_name, type_=model, mode="serialization"
-                )
+                rf = create_model_field(name=rf_name, type_=model, mode="serialization")
                 response_fields[additional_status_code] = rf
         self.response_fields = response_fields
 
         # Build dependency graph
         assert callable(endpoint), "An endpoint must be a callable"
-        self.dependant = get_dependant(
-            path=self.path_format, call=self.endpoint
-        )
+        self.dependant = get_dependant(path=self.path_format, call=self.endpoint)
         if get_parameterless_sub_dependant is not None:
             for depends in self.dependencies[::-1]:
                 self.dependant.dependencies.insert(
                     0,
-                    get_parameterless_sub_dependant(
-                        depends=depends, path=self.path_format
-                    ),
+                    get_parameterless_sub_dependant(depends=depends, path=self.path_format),
                 )
         self._flat_dependant = get_flat_dependant(self.dependant)
-        self._embed_body_fields = _should_embed_body_fields(
-            self._flat_dependant.body_params
-        )
+        self._embed_body_fields = _should_embed_body_fields(self._flat_dependant.body_params)
         self.body_field = get_body_field(
             flat_dependant=self._flat_dependant,
             name=self.unique_id,
@@ -912,7 +885,7 @@ class APIRoute(starlette_routing.Route):
 
     def rebuild_route_handler(self):
         """Rebuild the ASGI app with the current dependency_overrides_provider.
-        
+
         This is called by the app's run_setup after setting dependency_overrides_provider
         on the router, to ensure existing routes pick up the correct provider reference.
         """
@@ -946,6 +919,7 @@ class APIRoute(starlette_routing.Route):
 
 # ── APIWebSocketRoute ─────────────────────────────────────────────────
 
+
 class APIWebSocketRoute(starlette_routing.WebSocketRoute):
     """Pre-computes the dependency graph and builds the WebSocket handler."""
 
@@ -964,21 +938,15 @@ class APIWebSocketRoute(starlette_routing.WebSocketRoute):
         self.dependencies = list(dependencies or [])
         self.dependency_overrides_provider = dependency_overrides_provider
         self.path_regex, self.path_format, self.param_convertors = compile_path(path)
-        self.dependant = get_dependant(
-            path=self.path_format, call=self.endpoint
-        )
+        self.dependant = get_dependant(path=self.path_format, call=self.endpoint)
         if get_parameterless_sub_dependant is not None:
             for depends in self.dependencies[::-1]:
                 self.dependant.dependencies.insert(
                     0,
-                    get_parameterless_sub_dependant(
-                        depends=depends, path=self.path_format
-                    ),
+                    get_parameterless_sub_dependant(depends=depends, path=self.path_format),
                 )
         self._flat_dependant = get_flat_dependant(self.dependant)
-        self._embed_body_fields = _should_embed_body_fields(
-            self._flat_dependant.body_params
-        )
+        self._embed_body_fields = _should_embed_body_fields(self._flat_dependant.body_params)
         self.app = websocket_session(
             get_websocket_app(
                 dependant=self.dependant,

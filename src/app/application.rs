@@ -1507,7 +1507,11 @@ impl FasterAPIApp {
                 Ok(())
             }
             "openapi_schema" => {
-                self.openapi_schema = Some(value);
+                if value.bind(py).is_none() {
+                    self.openapi_schema = None;
+                } else {
+                    self.openapi_schema = Some(value);
+                }
                 Ok(())
             }
             "dependency_overrides" => {

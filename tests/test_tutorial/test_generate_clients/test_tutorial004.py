@@ -137,7 +137,7 @@ def test_remove_tags(tmp_path: pathlib.Path):
                                             "items": {
                                                 "$ref": "#/components/schemas/Item",
                                             },
-                                            "title": "Response Items-Get Items",
+                                            "title": "Response Items-get Items",
                                             "type": "array",
                                         },
                                     },
