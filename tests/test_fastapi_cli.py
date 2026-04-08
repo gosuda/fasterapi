@@ -12,9 +12,6 @@ def test_fastapi_cli():
         [
             sys.executable,
             "-m",
-            "coverage",
-            "run",
-            "-m",
             "fastapi",
             "dev",
             "non_existent_file.py",
